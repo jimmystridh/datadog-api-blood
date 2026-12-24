@@ -1,0 +1,8 @@
+/// Programs that use `datadog`.
+Package {
+    name: "examples"
+    deps: [
+        Dep { name: "datadog", source: .Path { path: ".." }, caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
+}

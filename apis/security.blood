@@ -1,0 +1,150 @@
+/// Security: detection rules, signals, suppressions, findings, and the WAF's rules and exclusions.
+namespace datadog.security
+
+priv const RULES: str = "/api/v2/security_monitoring/rules"
+priv const SIGNALS: str = "/api/v2/security_monitoring/signals"
+priv const SUPPRESSIONS: str = "/api/v2/security_monitoring/configuration/suppressions"
+priv const FINDINGS: str = "/api/v2/security/findings"
+priv const WAF_CUSTOM_RULES: str = "/api/v2/remote_config/products/asm/waf/custom_rules"
+priv const WAF_EXCLUSION_FILTERS: str = "/api/v2/remote_config/products/asm/waf/exclusion_filters"
+priv const MAX_BULK_SIGNALS: u64 = 500
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct RulesResponse { pub data: Option<Vec<Rule>> = .None }
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct Rule {
+    pub id: Option<str> = .None,
+    pub name: Option<str> = .None,
+    @std.Json(rename: "isEnabled") pub is_enabled: Option<bool> = .None,
+    pub message: Option<str> = .None,
+}
+
+/// A change to every signal of a bulk request.
+@derive(std.Eq, std.Show)
+pub enum Triage {
+    State {
+        /// `open`, `under_review` or `archived`.
+        state: str,
+        archive_reason: Option<str> = .None,
+        archive_comment: Option<str> = .None,
+    },
+    /// The UUID of a user.
+    Assignee(str),
+}
+
+pub fn list_rules() -> RulesResponse needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(RULES)? }
+
+pub fn get_rule(rule_id: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(datadog.endpoint(RULES, rule_id)?)? }
+
+pub fn create_rule(rule: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.require_object(rule, "detection rule")?
+    datadog.Client.post(RULES, rule)?
+}
+
+pub fn update_rule(rule_id: str, rule: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.require_object(rule, "detection rule")?
+    datadog.Client.put(datadog.endpoint(RULES, rule_id)?, rule)?
+}
+
+pub fn delete_rule(rule_id: str) needs { datadog.Client } fails { datadog.Error } { datadog.Client.delete(datadog.endpoint(RULES, rule_id)?)? }
+
+/// Checks a rule without creating it.
+pub fn validate_rule(rule: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.require_object(rule, "detection rule")?
+    datadog.Client.post_search("$RULES/validation", rule)?
+}
+
+pub fn search_signals(search: datadog.EventSearch) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.post_search("$SIGNALS/search", search.to_body()?)? }
+
+pub fn get_signal(signal_id: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(datadog.endpoint(SIGNALS, signal_id)?)? }
+
+/// Changes 1 to 500 signals at once.
+pub fn triage_signals(signal_ids: Vec<str>, triage: Triage) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    if signal_ids.is_empty() || signal_ids.len() > MAX_BULK_SIGNALS {
+        fail datadog.Error.Config { message: "between 1 and $MAX_BULK_SIGNALS signal IDs are required" }
+    }
+    let attributes: Vec<(str, std.json.Value)> = []
+    let path = match triage {
+        .State { state, archive_reason, archive_comment } => {
+            attributes.push(("state", datadog.json.text(state)))
+            if archive_reason is .Some(reason) { attributes.push(("archive_reason", datadog.json.text(reason))) }
+            if archive_comment is .Some(comment) { attributes.push(("archive_comment", datadog.json.text(comment))) }
+            "bulk/state"
+        },
+        .Assignee(assignee) => {
+            attributes.push(("assignee", datadog.json.text(assignee)))
+            "bulk/assignee"
+        },
+    }
+    let change = datadog.json.object(move attributes)
+    let data = [
+        datadog.json.object([("id", datadog.json.text(id)), ("type", datadog.json.text("signal")), ("attributes", change.clone())])
+        for id in signal_ids
+    ]
+    datadog.Client.patch("$SIGNALS/$path", datadog.json.object([("data", datadog.json.list(move data))]))?
+}
+
+pub fn list_suppressions(query: datadog.Query) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get_with_query(SUPPRESSIONS, query)? }
+
+pub fn get_suppression(suppression_id: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(datadog.endpoint(SUPPRESSIONS, suppression_id)?)? }
+
+pub fn create_suppression(attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.post(SUPPRESSIONS, datadog.json_api_document("suppressions", attributes)?)?
+}
+
+pub fn update_suppression(suppression_id: str, attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.patch(datadog.endpoint(SUPPRESSIONS, suppression_id)?, datadog.json_api_document("suppressions", attributes)?)?
+}
+
+pub fn delete_suppression(suppression_id: str) needs { datadog.Client } fails { datadog.Error } { datadog.Client.delete(datadog.endpoint(SUPPRESSIONS, suppression_id)?)? }
+
+/// The findings that match `filter`, the last changed first. Datadog takes a `limit` up to 150.
+pub fn search_findings(filter: str, limit: u32, cursor: Option<str>) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    let page: Vec<(str, std.json.Value)> = [("limit", datadog.json.int(limit.to_i64()))]
+    if cursor is .Some(position) { page.push(("cursor", datadog.json.text(position))) }
+    let attributes = datadog.json.object([
+        ("filter", datadog.json.text(if filter.trim().is_empty() { "*" } else { filter })),
+        ("page", datadog.json.object(move page)),
+        ("sort", datadog.json.text("-@detection_changed_at")),
+    ])
+    datadog.Client.post_search("$FINDINGS/search", datadog.json.object([("data", datadog.json.object([("attributes", attributes)]))]))?
+}
+
+/// Mutes or unmutes findings; `mute` is `{"is_muted", "reason"}` with an optional end and
+/// description.
+pub fn mute_findings(finding_ids: Vec<str>, mute: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.require_object(mute, "mute settings")?
+    if finding_ids.is_empty() { fail datadog.Error.Config { message: "at least one finding ID is required" } }
+    let body = datadog.json_api_document("mute", datadog.json.object([("mute", mute.clone())]))?
+    let findings = datadog.json_api_references("findings", finding_ids)?
+    datadog.Client.patch("$FINDINGS/mute", datadog.json.with(body, ["data", "relationships", "findings"], findings))?
+}
+
+pub fn list_waf_custom_rules() -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(WAF_CUSTOM_RULES)? }
+
+pub fn get_waf_custom_rule(rule_id: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(datadog.endpoint(WAF_CUSTOM_RULES, rule_id)?)? }
+
+pub fn create_waf_custom_rule(attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.post(WAF_CUSTOM_RULES, datadog.json_api_document("custom_rule", attributes)?)?
+}
+
+pub fn update_waf_custom_rule(rule_id: str, attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.put(datadog.endpoint(WAF_CUSTOM_RULES, rule_id)?, datadog.json_api_document("custom_rule", attributes)?)?
+}
+
+pub fn delete_waf_custom_rule(rule_id: str) needs { datadog.Client } fails { datadog.Error } { datadog.Client.delete(datadog.endpoint(WAF_CUSTOM_RULES, rule_id)?)? }
+
+pub fn list_waf_exclusion_filters() -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(WAF_EXCLUSION_FILTERS)? }
+
+pub fn get_waf_exclusion_filter(filter_id: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(datadog.endpoint(WAF_EXCLUSION_FILTERS, filter_id)?)? }
+
+pub fn create_waf_exclusion_filter(attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.post(WAF_EXCLUSION_FILTERS, datadog.json_api_document("exclusion_filter", attributes)?)?
+}
+
+pub fn update_waf_exclusion_filter(filter_id: str, attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.put(datadog.endpoint(WAF_EXCLUSION_FILTERS, filter_id)?, datadog.json_api_document("exclusion_filter", attributes)?)?
+}
+
+pub fn delete_waf_exclusion_filter(filter_id: str) needs { datadog.Client } fails { datadog.Error } { datadog.Client.delete(datadog.endpoint(WAF_EXCLUSION_FILTERS, filter_id)?)? }

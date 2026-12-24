@@ -1,0 +1,23 @@
+/// Service level objectives.
+namespace datadog.slos
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct ListResponse { pub data: Option<Vec<Slo>> = .None }
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct Slo {
+    pub id: Option<str> = .None,
+    pub name: Option<str> = .None,
+    pub description: Option<str> = .None,
+    pub tags: Option<Vec<str>> = .None,
+    pub thresholds: Option<Vec<Threshold>> = .None,
+}
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct Threshold {
+    pub target: Option<f64> = .None,
+    pub timeframe: Option<str> = .None,
+    pub warning: Option<f64> = .None,
+}
+
+pub fn list() -> ListResponse needs { datadog.Client } fails { datadog.Error } { datadog.Client.get("/api/v1/slo")? }

@@ -1,0 +1,39 @@
+namespace datadog.apm
+
+test "spans are searched and aggregated inside a JSON:API document" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let _ = search_spans(datadog.EventSearch { query: "service:web", from: "now-15m", to: "now", limit: 5, cursor: .Some("next") })?
+        let _ = aggregate_spans(datadog.EventAggregation { from: "now-15m", to: "now" })?
+        let _ = list_services("prod")?
+        assert datadog.testkit.sent() == std.text.join([
+            r#"POST /api/v2/spans/events/search {"data":{"type":"search_request","attributes":{"filter":{"query":"service:web","from":"now-15m","to":"now"},"page":{"limit":5,"cursor":"next"},"sort":"-timestamp"}}}"#,
+            r#"POST /api/v2/spans/analytics/aggregate {"data":{"type":"aggregate_request","attributes":{"filter":{"query":"*","from":"now-15m","to":"now"},"compute":[{"aggregation":"count"}],"group_by":[]}}}"#,
+            "GET /api/v2/apm/services?filter%5Benv%5D=prod",
+        ], "\n")
+        assert (try search_spans(datadog.EventSearch { from: "now-15m", to: "now", limit: 0 })) is .Err(.Config { .. })
+        assert datadog.testkit.sent() == ""
+    }
+}
+
+test "retention filters are managed and ordered" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let attributes = datadog.json.object([("name", datadog.json.text("errors"))])
+        let _ = list_retention_filters()?
+        let _ = get_retention_filter("f/1")?
+        let _ = create_retention_filter(attributes)?
+        let _ = update_retention_filter("f1", attributes)?
+        delete_retention_filter("f1")?
+        let _ = reorder_retention_filters(["f2", "f1"])?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v2/apm/config/retention-filters",
+            "GET /api/v2/apm/config/retention-filters/f%2F1",
+            r#"POST /api/v2/apm/config/retention-filters {"data":{"type":"apm_retention_filter","attributes":{"name":"errors"}}}"#,
+            r#"PUT /api/v2/apm/config/retention-filters/f1 {"data":{"type":"apm_retention_filter","id":"f1","attributes":{"name":"errors"}}}"#,
+            "DELETE /api/v2/apm/config/retention-filters/f1",
+            r#"PUT /api/v2/apm/config/retention-filters-execution-order {"data":[{"id":"f2","type":"apm_retention_filter"},{"id":"f1","type":"apm_retention_filter"}]}"#,
+        ], "\n")
+        assert (try reorder_retention_filters([])) is .Err(.Config { .. })
+    }
+}

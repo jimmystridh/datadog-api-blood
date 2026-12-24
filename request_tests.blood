@@ -1,0 +1,58 @@
+namespace datadog
+
+priv fn search(query: str, from: str, limit: u32) -> EventSearch {
+    EventSearch { query: query.clone(), from: from.clone(), to: "now", limit }
+}
+
+test "event_search_defaults_and_validation" {
+    let paged = EventSearch { cursor: .Some("c"), ..search("", "now-1h", 10) }
+    assert paged.to_body()?.encode()
+        == r#"{"filter":{"query":"*","from":"now-1h","to":"now"},"page":{"limit":10,"cursor":"c"},"sort":"-timestamp"}"#
+    assert (try search("*", "now-1h", 0).to_body()) == .Err(config_error("search limit must be between 1 and 1000"))
+    assert (try search("*", "now-1h", 1_001).to_body()) == .Err(config_error("search limit must be between 1 and 1000"))
+    assert (try search("*", " ", 1).to_body()) is .Err(.Config { message }) && message.starts_with("from must be a date-math expression")
+}
+
+test "a search can start with the oldest event and needs no cursor" {
+    let oldest_first = EventSearch { newest_first: false, ..search("service:web", "now-1h", 1_000) }
+    assert oldest_first.to_body()?.encode()
+        == r#"{"filter":{"query":"service:web","from":"now-1h","to":"now"},"page":{"limit":1000},"sort":"timestamp"}"#
+}
+
+test "event_aggregation_defaults_to_count" {
+    let counted = EventAggregation { from: "now-1h", to: "now" }
+    assert counted.to_body()?.encode()
+        == r#"{"filter":{"query":"*","from":"now-1h","to":"now"},"compute":[{"aggregation":"count"}],"group_by":[]}"#
+    let malformed = EventAggregation { from: "now-1h", to: "now", compute: [json.int(1)] }
+    assert (try malformed.to_body()) == .Err(config_error("compute and group_by entries must be a JSON object"))
+}
+
+test "an aggregation keeps the measures and the grouping it is given" {
+    let grouped = EventAggregation {
+        query: "env:prod", from: "now-1h", to: "now",
+        compute: [json.object([("aggregation", json.text("pc95")), ("metric", json.text("@duration"))])],
+        group_by: [json.object([("facet", json.text("service"))])],
+    }
+    assert grouped.to_body()?.encode() == r#"{"filter":{"query":"env:prod","from":"now-1h","to":"now"},"compute":[{"aggregation":"pc95","metric":"@duration"}],"group_by":[{"facet":"service"}]}"#
+}
+
+test "json_api_helpers_shape_documents" {
+    let attributes = json.object([("title", json.text("t"))])
+    assert json_api_update("case", "1", attributes)?.encode() == r#"{"data":{"type":"case","id":"1","attributes":{"title":"t"}}}"#
+    assert json_api_document("case", attributes)?.encode() == r#"{"data":{"type":"case","attributes":{"title":"t"}}}"#
+    assert (try json_api_document("case", json.tree(Vec.new<str>())?)) == .Err(config_error("attributes must be a JSON object"))
+    assert json_api_references("signal", ["a"])?.encode() == r#"{"data":[{"id":"a","type":"signal"}]}"#
+    assert (try json_api_references("signal", [])) == .Err(config_error("at least one ID is required"))
+}
+
+test "endpoints_encode_segments_and_reject_empty_ids" {
+    assert endpoint("/api/v2/cases", "a/b c")? == "/api/v2/cases/a%2Fb%20c"
+    assert (try endpoint("/api/v2/cases", " ")) == .Err(config_error("resource IDs must not be empty"))
+}
+
+test "endpoints_reject_dot_segments" {
+    assert (try endpoint("/api/v2/cases", ".")) is .Err(.Config { .. })
+    assert endpoint("/api/v2/cases", "...")? == "/api/v2/cases/..."
+    assert (try endpoint("/api/v2/cases", "..")) == .Err(config_error("resource IDs must not be a relative path"))
+    assert endpoint("/api/v2/cases", "../users?x#y")? == "/api/v2/cases/..%2Fusers%3Fx%23y"
+}

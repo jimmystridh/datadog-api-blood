@@ -1,0 +1,172 @@
+/// Shared by every test file: configurations, a scripted HTTP server and a log that can be read.
+namespace datadog.testkit
+
+pub fn config() -> datadog.Config { datadog.Config.new("test_api_key", "test_app_key") }
+
+/// What the scripted server does with one request.
+pub struct Reply {
+    pub status: u16 = 200,
+    pub headers: Vec<(str, str)> = [],
+    pub body: str = "{}",
+    /// Time from the request to the response head.
+    pub head_after_ms: u64 = 0,
+    /// Time each read of the body takes.
+    pub chunk_after_ms: u64 = 0,
+    pub failure: Option<http.RequestError> = .None,
+}
+
+/// Answers the requests in turn with `replies`, the last one again and again, on top of
+/// `http.Client.Stub`. Time passes on the test clock only, and a reply that takes longer than the
+/// request's own limit times out.
+pub layer Scripted(move replies: Vec<Reply>): http.Client needs { http.Client, http.ClientStubCtrl, std.sys.Clock } {
+    let current: std.sync.Shared<std.sync.Mutex<Turn>> = first_turn()
+
+    fn open(req: http.ClientRequest) -> http.OpenedResponse fails { http.ClientError } {
+        let at = next_turn(current, req.timeout.total_ms)
+        let reply = replies[std.num.min(at, replies.len() - 1)]
+        spend(req, reply.head_after_ms)?
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.add_route(route(reply))
+        http.Client.open(req)?
+    }
+
+    fn read_body(mut handle: http.BodyHandle, max_bytes: u64) -> http.ClientBodyChunk fails { http.ClientError } {
+        let turn = this_turn(current)
+        let reply = replies[std.num.min(turn.at, replies.len() - 1)]
+        spend(http.ClientRequest.new(.Get, "https://body.test").with_timeout(http.ClientTimeout { total_ms: turn.total_ms }), reply.chunk_after_ms)?
+        http.Client.read_body(mut handle, max_bytes)?
+    }
+    ..
+}
+
+@derive(Copy)
+struct Turn { at: u64, started: bool, total_ms: u64 }
+
+fn first_turn() -> std.sync.Shared<std.sync.Mutex<Turn>> {
+    std.sync.Shared.new_mutex(Turn { at: 0, started: false, total_ms: 0 })
+}
+
+fn next_turn(current: std.sync.Shared<std.sync.Mutex<Turn>>, total_ms: u64) -> u64 {
+    std.sync.Shared.with_mutex(current) { mut turn: Turn =>
+        turn = Turn { at: if turn.started { turn.at + 1 } else { 0 }, started: true, total_ms }
+        turn.at
+    }
+}
+
+fn this_turn(current: std.sync.Shared<std.sync.Mutex<Turn>>) -> Turn {
+    std.sync.Shared.with_mutex(current) { mut turn: Turn => turn }
+}
+
+fn spend(req: http.ClientRequest, ms: u64) needs { std.sys.Clock } fails { http.ClientError } {
+    std.sys.Clock.sleep(std.time.nanos(std.num.min(ms, req.timeout.total_ms) * 1_000_000))
+    if ms > req.timeout.total_ms {
+        fail http.ClientError.Request { method: req.method, url: req.url.clone(), kind: .Timeout { phase: .Total } }
+    }
+}
+
+fn route(reply: Reply) -> http.StubRoute {
+    let headers = http.ClientHeaders.new()
+    for (name, value) in reply.headers { assert (try headers.append(name, value)).is_ok() }
+    http.StubRoute {
+        method: .None,
+        matcher: .Any,
+        reply: match reply.failure {
+            .Some(kind) => .Err { kind: kind.clone() },
+            .None => .Ok { status: reply.status, headers, body: std.bytes.of_str(reply.body) },
+        },
+    }
+}
+
+/// What was logged, one line per event: level, message, and `name=value` fields.
+pub shareable service LogLines { fn all() -> Vec<str>; }
+
+pub layer CaptureLog: std.Log, LogLines {
+    let lines: std.sync.Shared<std.sync.Mutex<Vec<str>>> = no_lines()
+
+    fn enabled(level: std.log.Level, target: str) -> bool { true }
+
+    fn emit(level: std.log.Level, target: str, ctx: Option<std.log.SpanContext>, msg: str, fields: [std.log.Field]) {
+        let line = "${level} $msg"
+        for field in fields { line.push(" ${field_text(field)}") }
+        std.sync.Shared.with_mutex(lines) { mut kept: Vec<str> => kept.push(line.clone()) }
+    }
+
+    fn begin_span(level: std.log.Level, target: str, parent: Option<std.log.SpanContext>, name: str, fields: [std.log.Field]) -> Option<std.log.SpanOpen> { .None }
+
+    fn end_span(move open: std.log.SpanOpen, status: std.log.SpanStatus, fields: [std.log.Field]) { let _ = open.into_parts() }
+
+    fn all() -> Vec<str> { std.sync.Shared.with_mutex(lines) { mut kept: Vec<str> => kept.clone() } }
+}
+
+fn no_lines() -> std.sync.Shared<std.sync.Mutex<Vec<str>>> { std.sync.Shared.new_mutex(Vec.new<str>()) }
+
+fn field_text(field: std.log.Field) -> str {
+    match field {
+        .Str(name, value) => "$name=$value",
+        .Int(name, value) => "$name=$value",
+        .Uint(name, value) => "$name=$value",
+        .Float(name, value) => "$name=$value",
+        .Bool(name, value) => "$name=$value",
+    }
+}
+
+/// Whether two JSON texts hold the same data, whatever the order of members.
+pub fn same_json(left: str, right: str) -> bool {
+    let a = std.json.Value.parse(left) catch { std.json.Bad { .. } => return false }
+    let b = std.json.Value.parse(right) catch { std.json.Bad { .. } => return false }
+    same_value(a, b)
+}
+
+pub fn same_value(a: std.json.Value, b: std.json.Value) -> bool {
+    if datadog.json.members(a) is .Some(left) {
+        let .Some(right) = datadog.json.members(b) else { return false }
+        if left.len() != right.len() { return false }
+        for name in left.keys_view() {
+            let .Some(x) = left.get_view(name) else { return false }
+            let .Some(y) = right.get_view(name) else { return false }
+            if !same_value(x, y) { return false }
+        }
+        return true
+    }
+    if a.is_array() && b.is_array() {
+        if a.len() != b.len() { return false }
+        for i in 0..a.len() {
+            let .Some(x) = a.at_view(i) else { return false }
+            let .Some(y) = b.at_view(i) else { return false }
+            if !same_value(x, y) { return false }
+        }
+        return true
+    }
+    if a.is_number() && b.is_number() { return a.as_f64() == b.as_f64() }
+    a == b
+}
+
+pub fn eu_config() -> datadog.Config { config().with_site("datadoghq.eu") }
+
+/// Answers every request with `method` from now on.
+pub fn answer(method: http.Method, status: u16, body: str) needs { http.ClientStubCtrl } {
+    http.ClientStubCtrl.add_route(http.StubRoute {
+        method: .Some(method),
+        matcher: .Any,
+        reply: .Ok { status, body: std.bytes.of_str(body) },
+    })
+}
+
+/// The requests since the last call, one per line, such as `GET /api/v1/monitor?page_size=50`, with
+/// its JSON body after it. A request to another host than the EU API host shows its whole URL.
+pub fn sent() -> str needs { http.ClientStubCtrl } {
+    let lines = [request_line(request) for request in http.ClientStubCtrl.requests()]
+    http.ClientStubCtrl.clear_requests()
+    std.text.join(lines, "\n")
+}
+
+fn request_line(request: http.ClientRequest) -> str {
+    let line = "${datadog.method_name(request.method)} ${request.url.replace("https://api.datadoghq.eu/", "/")}"
+    if request.body is .Json { data } { line.push(" $data") }
+    line
+}
+
+/// Answers every request that [[answer]] has no answer for with 200 and `body`.
+pub fn answer_all(body: str) needs { http.ClientStubCtrl } {
+    http.ClientStubCtrl.set_default_reply(.Some(.Ok { status: 200, body: std.bytes.of_str(body) }))
+}

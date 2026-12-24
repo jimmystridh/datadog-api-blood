@@ -1,0 +1,102 @@
+/// Software delivery: CI pipelines and tests, flaky tests, DORA deployments, code coverage, and
+/// deployment gates.
+namespace datadog.software_delivery
+
+priv const FLAKY_TESTS: str = "/api/v2/test/flaky-test-management/tests"
+priv const DEPLOYMENT_GATES: str = "/api/v2/deployment_gates"
+
+/// Which of the CI Visibility event streams to query.
+@derive(Copy, std.Eq, std.Show)
+pub enum CiEvents { Pipelines, Tests }
+
+/// What a code coverage summary is about.
+@derive(std.Eq, std.Show)
+pub enum CoverageScope {
+    Branch(str),
+    Commit(str),
+    PullRequest(i64),
+}
+
+pub fn search_ci_events(events: CiEvents, search: datadog.EventSearch) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.post_search("/api/v2/ci/${path_segment(events)}/events/search", search.to_body()?)?
+}
+
+pub fn aggregate_ci_events(events: CiEvents, aggregation: datadog.EventAggregation) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.post_search("/api/v2/ci/${path_segment(events)}/analytics/aggregate", aggregation.to_body()?)?
+}
+
+pub fn search_flaky_tests(query: str, limit: u32, cursor: Option<str>, include_history: bool) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    let page: Vec<(str, std.json.Value)> = [("limit", datadog.json.int(limit.to_i64()))]
+    if cursor is .Some(position) { page.push(("cursor", datadog.json.text(position))) }
+    let filter = datadog.json.object([
+        ("query", datadog.json.text(if query.trim().is_empty() { "*" } else { query })),
+        ("include_history", datadog.json.bool(include_history)),
+    ])
+    let attributes = datadog.json.object([("filter", filter), ("page", datadog.json.object(move page))])
+    datadog.Client.post_search(FLAKY_TESTS, datadog.json_api_document("search_flaky_tests_request", attributes)?)?
+}
+
+/// Changes the state of flaky tests; each update is `{"id", "new_state"}`.
+pub fn update_flaky_tests(updates: Vec<std.json.Value>) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    if updates.is_empty() { fail datadog.Error.Config { message: "at least one test update is required" } }
+    for update in updates { datadog.require_object(update, "flaky test update")? }
+    let attributes = datadog.json.object([("tests", datadog.json.list(updates.clone()))])
+    datadog.Client.patch(FLAKY_TESTS, datadog.json_api_document("update_flaky_test_state_request", attributes)?)?
+}
+
+pub fn search_dora_deployments(filter: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.require_object(filter, "DORA deployment filter")?
+    datadog.Client.post_search("/api/v2/dora/deployments", datadog.json_api_document("dora_deployments_list_request", filter)?)?
+}
+
+pub fn get_coverage_summary(repository_url: str, scope: CoverageScope) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    let (path, member, value) = match scope {
+        .Branch(branch) => ("branch", "branch", datadog.json.text(branch)),
+        .Commit(sha) => ("commit", "commit_sha", datadog.json.text(sha)),
+        .PullRequest(number) => ("pr", "pr_number", datadog.json.int(number)),
+    }
+    let attributes = datadog.json.object([(member, value), ("repository_url", datadog.json.text(repository_url))])
+    datadog.Client.post_search(
+        "/api/v2/code-coverage/$path/summary", datadog.json_api_document("ci_app_coverage_${path}_summary_request", attributes)?,
+    )?
+}
+
+pub fn get_coverage_files(filter: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.require_object(filter, "coverage filter")?
+    datadog.Client.post_search("/api/v2/code-coverage/files", datadog.json_api_document("ci_app_coverage_files_request", filter)?)?
+}
+
+pub fn get_test_optimization_settings(repository_id: str, service_name: str, environment: Option<str>) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    let attributes: Vec<(str, std.json.Value)> = [
+        ("repository_id", datadog.json.text(repository_id)),
+        ("service_name", datadog.json.text(service_name)),
+    ]
+    if environment is .Some(env) { attributes.push(("env", datadog.json.text(env))) }
+    datadog.Client.post_search(
+        "/api/v2/ci/test-optimization/settings/service",
+        datadog.json_api_document("test_optimization_get_service_settings_request", datadog.json.object(move attributes))?,
+    )?
+}
+
+pub fn get_flaky_tests_policies(repository_id: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    let attributes = datadog.json.object([("repository_id", datadog.json.text(repository_id))])
+    datadog.Client.post_search(
+        "/api/v2/ci/test-optimization/settings/policies",
+        datadog.json_api_document("test_optimization_get_flaky_tests_management_policies_request", attributes)?,
+    )?
+}
+
+pub fn list_deployment_gates(query: datadog.Query) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get_with_query(DEPLOYMENT_GATES, query)? }
+
+pub fn get_deployment_gate(gate_id: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(datadog.endpoint(DEPLOYMENT_GATES, gate_id)?)? }
+
+pub fn list_deployment_gate_evaluations(query: datadog.Query) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.get_with_query("$DEPLOYMENT_GATES/evaluations", query)?
+}
+
+priv fn path_segment(events: CiEvents) -> str {
+    match events {
+        .Pipelines => "pipelines",
+        .Tests => "tests",
+    }
+}

@@ -1,0 +1,79 @@
+/// Client-side rate limiting: a token bucket that holds two seconds of requests.
+namespace datadog
+
+/// A cautious request rate for the Datadog API.
+pub const DEFAULT_REQUESTS_PER_SECOND: u32 = 10
+
+@derive(Copy, std.Eq, std.Show)
+pub struct RateLimitConfig {
+    pub requests_per_second: u32 = DEFAULT_REQUESTS_PER_SECOND,
+    pub enabled: bool = true,
+}
+
+pub fn RateLimitConfig.per_second(requests: u32) -> RateLimitConfig {
+    RateLimitConfig { requests_per_second: requests }
+}
+
+pub fn RateLimitConfig.disabled() -> RateLimitConfig { RateLimitConfig { enabled: false } }
+
+/// The bucket every request takes a token from. [[Client.Live]] provides it with the client, so a
+/// caller can watch the budget or spend from it for requests of its own.
+pub shareable service RateLimiter {
+    /// Takes a token, sleeping until there is one.
+    fn acquire();
+    /// Takes a token if there is one now.
+    fn try_acquire() -> bool;
+    /// How many requests could go out now without waiting.
+    fn available_tokens() -> u64;
+}
+
+/// A bucket on its own, without a client.
+pub layer RateLimiter.Live(config: RateLimitConfig): RateLimiter needs { std.sys.Clock } {
+    let bucket: std.sync.Shared<std.sync.Mutex<TokenBucket>> = new_bucket(config)
+
+    fn acquire() { bucket_acquire(bucket) }
+
+    fn try_acquire() -> bool { bucket_wait_ns(bucket) == 0 }
+
+    fn available_tokens() -> u64 { bucket_available(bucket) }
+}
+
+/// Enabled buckets hold a limiter; a disabled one always has a token.
+priv struct TokenBucket { limiter: Option<ratelimit.Limiter>, capacity: u64 }
+
+priv fn new_bucket(config: RateLimitConfig) -> std.sync.Shared<std.sync.Mutex<TokenBucket>> {
+    let rate = config.requests_per_second.to_u64()
+    let capacity = rate * 2
+    let limiter: Option<ratelimit.Limiter> = if config.enabled { .Some(ratelimit.Limiter.new(ratelimit.Config.per_second(rate, capacity))) } else { .None }
+    std.sync.Shared.new_mutex(TokenBucket { limiter, capacity })
+}
+
+/// Zero when a token was taken, and otherwise how long to wait before asking again.
+priv fn bucket_wait_ns(bucket: std.sync.Shared<std.sync.Mutex<TokenBucket>>) -> u64 needs { std.sys.Clock } {
+    let now = std.sys.Clock.now()
+    std.sync.Shared.with_mutex(bucket) { mut b: TokenBucket =>
+        let .Some(limiter) = b.limiter else { return 0 }
+        let decision = limiter.check(now)
+        b.limiter = .Some(limiter)
+        match decision {
+            .Allowed => 0,
+            .Denied { retry_after_ns } => std.num.max(retry_after_ns, 1),
+            .ExceedsBurst => std.u64.MAX,
+        }
+    }
+}
+
+priv fn bucket_acquire(bucket: std.sync.Shared<std.sync.Mutex<TokenBucket>>) needs { std.sys.Clock } {
+    loop {
+        let wait = bucket_wait_ns(bucket)
+        if wait == 0 { break }
+        std.sys.Clock.sleep(std.time.nanos(wait))
+    }
+}
+
+priv fn bucket_available(bucket: std.sync.Shared<std.sync.Mutex<TokenBucket>>) -> u64 needs { std.sys.Clock } {
+    let now = std.sys.Clock.now()
+    std.sync.Shared.with_mutex(bucket) { mut b: TokenBucket =>
+        if b.limiter is .Some(limiter) { limiter.available_tokens(now) } else { b.capacity }
+    }
+}

@@ -1,0 +1,170 @@
+/// Credentials, site, and request policy of the client.
+namespace datadog
+
+/// Datadog's sites: every site has its own host, and keys work on one site only.
+pub const SUPPORTED_SITES: [str; 9] = [
+    "datadoghq.com",
+    "us3.datadoghq.com",
+    "us5.datadoghq.com",
+    "datadoghq.eu",
+    "ap1.datadoghq.com",
+    "ap2.datadoghq.com",
+    "uk1.datadoghq.com",
+    "ddog-gov.com",
+    "us2.ddog-gov.com",
+]
+
+priv const DEFAULT_SITE: str = "datadoghq.com"
+
+/// Sites whose web app is on `app.<site>`. The others serve it from the site's own name.
+priv const SITES_WITH_APP_HOST: [str; 3] = ["datadoghq.com", "datadoghq.eu", "ddog-gov.com"]
+
+/// How requests that only read are sent again after a passing failure.
+@derive(Copy, std.Eq, std.Show, std.Json)
+pub struct RetryConfig {
+    pub max_retries: u32 = 3,
+    pub initial_backoff_ms: u64 = 100,
+    pub max_backoff_ms: u64 = 10_000,
+    pub backoff_multiplier: f64 = 2.0,
+}
+
+@derive(Copy, std.Eq, std.Show, std.Json)
+pub struct HttpConfig {
+    /// Time limit of one attempt.
+    pub timeout_secs: u64 = 30,
+    /// Idle connections kept per host. See [[Config.reactor_config]].
+    pub pool_max_idle_per_host: u64 = 10,
+    /// How long an idle connection is kept. See [[Config.reactor_config]].
+    pub pool_idle_timeout_secs: u64 = 90,
+    /// Kept so that a configuration document reads and writes unchanged; Blood's HTTP transport
+    /// has no such setting.
+    pub tcp_keepalive_secs: Option<u64> = .Some(60),
+    /// Deadline over all attempts, the waits between them, and the response body.
+    pub total_timeout_secs: u64 = 90,
+    /// Largest response body, after decompression.
+    pub max_response_bytes: u64 = 10_485_760,
+}
+
+/// Everything [[Client.Live]] needs to know. Its text shows neither key.
+pub struct Config {
+    pub api_key: std.Redacted<str>,
+    pub app_key: std.Redacted<str>,
+    pub site: str,
+    pub retry: RetryConfig = RetryConfig {},
+    pub http: HttpConfig = HttpConfig {},
+    pub rate_limit: RateLimitConfig = RateLimitConfig {},
+    /// Requests whose endpoint contains one of these carry `dd-operation-unstable`.
+    pub unstable_operations: Vec<str>,
+    priv base_url_override: Option<str> = .None,
+}
+
+/// A configuration for the US1 site with the default policies.
+pub fn Config.new(api_key: str, app_key: str) -> Config {
+    Config {
+        api_key: std.Redacted.new(api_key.clone()),
+        app_key: std.Redacted.new(app_key.clone()),
+        site: DEFAULT_SITE.clone(),
+        unstable_operations: ["incidents", "/api/v2/deployment_gates", "/api/v2/cost/recommendations"],
+    }
+}
+
+/// Keys as text and everything else optional, as [[Config.from_json]] reads it.
+@derive(std.Json)
+priv struct ConfigDocument {
+    api_key: str,
+    app_key: str,
+    site: Option<str>,
+    retry_config: Option<RetryConfig>,
+    http_config: Option<HttpConfig>,
+    unstable_operations: Option<Vec<str>>,
+}
+
+/// Reads `{"api_key", "app_key", "site"?, "retry_config"?, "http_config"?, "unstable_operations"?}`.
+pub fn Config.from_json(text: str) -> Config fails { Error } {
+    let document: ConfigDocument = std.json.decode(text) catch { bad => fail Error.Json { bad } }
+    let config = Config.new(document.api_key, document.app_key)
+    if document.site is .Some(site) { config.site = site.clone() }
+    if document.retry_config is .Some(retry) { config.retry = retry }
+    if document.http_config is .Some(http_config) { config.http = http_config }
+    if document.unstable_operations is .Some(operations) { config.unstable_operations = operations.clone() }
+    config
+}
+
+pub fn Config.with_site(move config: Config, site: str) -> Config {
+    config.site = site.clone()
+    config
+}
+
+/// Sends every request to `base_url` instead of the site: a proxy, or a test server on this machine.
+pub fn Config.with_base_url(move config: Config, base_url: str) -> Config {
+    config.base_url_override = .Some(base_url.clone())
+    config
+}
+
+/// Where the public API is.
+pub fn Config.base_url(config: Config) -> str {
+    config.base_url_override.clone() ?? "https://api.${config.site}"
+}
+
+/// Where the Database Monitoring endpoints of the Datadog web app are.
+pub fn Config.app_base_url(config: Config) -> str {
+    if config.base_url_override is .Some(base_url) { return base_url.clone() }
+    if std.slice.any(SITES_WITH_APP_HOST, { site => site == config.site }) { "https://app.${config.site}" } else { "https://${config.site}" }
+}
+
+/// The settings of `http.Client.Reactor` for this configuration: its connection pool, and access to
+/// a private address or a plain HTTP test server only when a base URL override asks for it.
+/// `http.Client.Host` uses the defaults instead.
+pub fn Config.reactor_config(config: Config) -> http.ClientReactorConfig {
+    http.ClientReactorConfig {
+        max_idle_per_host: config.http.pool_max_idle_per_host,
+        idle_pool_timeout_ms: config.http.pool_idle_timeout_secs.saturating_mul(1_000),
+        allow_private_ips: config.base_url_override.is_some(),
+        allow_http: config.base_url_override is .Some(base_url) && base_url.starts_with("http://"),
+    }
+}
+
+/// Refuses a site that is not Datadog's, and an override that would send the keys in the clear.
+pub fn Config.validate_site(config: Config) fails { Error } {
+    if config.base_url_override is .Some(base_url) {
+        validate_base_url(base_url)?
+        return
+    }
+    if !std.slice.any(SUPPORTED_SITES, { site => site == config.site }) {
+        fail config_error("Unsupported DD_SITE '${config.site}'. Supported sites: ${std.text.join(std.slice.to_vec(SUPPORTED_SITES), ", ")}")
+    }
+}
+
+priv fn validate_base_url(base_url: str) fails { Error } {
+    let url = std.url.parse(base_url) catch {
+        std.Malformed { .. } => fail config_error("Invalid base URL override: not an absolute URL")
+    }
+    if url.scheme != "https" && !(url.scheme == "http" && is_loopback_host(url.host)) {
+        fail config_error("Base URL overrides must use HTTPS; HTTP is allowed only for loopback test servers")
+    }
+}
+
+priv fn is_loopback_host(host: str) -> bool {
+    let bare = host.replace("[", "").replace("]", "")
+    std.text.eq_ignore_ascii_case(bare, "localhost") || bare == "::1" || is_loopback_ipv4(bare)
+}
+
+/// `127.` followed by three more numbers, so that a name such as `127.0.0.1.example` is not one.
+priv fn is_loopback_ipv4(host: str) -> bool {
+    let parts = host.split(".")
+    parts.len() == 4 && parts[0] == "127" && !parts.any { part => !is_byte_text(part) }
+}
+
+priv fn is_byte_text(part: str) -> bool {
+    let value = std.num.parse_u64(part) catch { std.Malformed { .. } => return false, std.Overflow { .. } => return false }
+    value <= 255
+}
+
+impl std.Show for Config {
+    fn show(x: Self, mut s: str) {
+        let base_url = if x.base_url_override.is_some() { "[SET]" } else { "[NOT SET]" }
+        s.push("Config { api_key: $REDACTED, app_key: $REDACTED, site: ${x.site}, retry: ${x.retry}, ")
+        s.push("http: ${x.http}, rate_limit: ${x.rate_limit}, ")
+        s.push("unstable_operations: ${std.text.join(x.unstable_operations, ", ")}, base_url_override: $base_url }")
+    }
+}

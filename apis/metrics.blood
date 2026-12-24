@@ -1,0 +1,120 @@
+/// Metrics: timeseries queries, the names of active metrics, and metadata.
+namespace datadog.metrics
+
+priv const METRICS: str = "/api/v1/metrics"
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct QueryResponse {
+    pub data: Option<ResponseData> = .None,
+    pub errors: Option<str> = .None,
+}
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct ResponseData {
+    pub attributes: ResponseAttributes,
+    @std.Json(rename: "type") pub kind: str,
+}
+
+/// `values` has one row per series, and each row one value per time.
+@derive(std.Eq, std.Json, std.Show)
+pub struct ResponseAttributes {
+    pub series: Vec<ResponseSeries> = [],
+    /// Unix milliseconds.
+    pub times: Vec<i64> = [],
+    pub values: Vec<Vec<Option<f64>>> = [],
+}
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct ResponseSeries {
+    pub group_tags: Vec<str> = [],
+    pub query_index: Option<i64> = .None,
+    pub unit: Option<Vec<Option<Unit>>> = .None,
+}
+
+@derive(std.Eq, std.Show)
+pub struct Unit {
+    pub family: Option<str> = .None,
+    pub name: Option<str> = .None,
+    pub plural: Option<str> = .None,
+    /// Datadog sends `""` for a unit without a factor, which reads as `.None`.
+    pub scale_factor: Option<f64> = .None,
+    pub short_name: Option<str> = .None,
+}
+
+/// The answer of the older `GET /api/v1/query`, for callers that still have such documents.
+@derive(std.Eq, std.Json)
+pub struct V1QueryResponse {
+    pub series: Option<Vec<V1Series>> = .None,
+    pub status: Option<str> = .None,
+}
+
+@derive(std.Eq, std.Json)
+pub struct V1Series {
+    pub metric: Option<str> = .None,
+    pub pointlist: Option<Vec<Vec<std.json.Value>>> = .None,
+    pub scope: Option<str> = .None,
+    pub display_name: Option<str> = .None,
+    pub unit: Option<Vec<Option<Unit>>> = .None,
+}
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct ListResponse { pub metrics: Option<Vec<str>> = .None }
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct Metadata {
+    pub description: Option<str> = .None,
+    pub short_name: Option<str> = .None,
+    @std.Json(rename: "type") pub kind: Option<str> = .None,
+    pub unit: Option<str> = .None,
+    pub per_unit: Option<str> = .None,
+    pub statsd_interval: Option<i64> = .None,
+}
+
+/// Runs a metric query over the time from `from` to `to`, both in Unix seconds.
+pub fn query(from: i64, to: i64, query: str) -> QueryResponse needs { datadog.Client } fails { datadog.Error } {
+    let attributes = datadog.json.object([
+        ("formulas", datadog.json.list([datadog.json.object([("formula", datadog.json.text("a"))])])),
+        ("from", datadog.json.int(from.saturating_mul(1_000))),
+        ("queries", datadog.json.list([datadog.json.object([
+            ("data_source", datadog.json.text("metrics")),
+            ("name", datadog.json.text("a")),
+            ("query", datadog.json.text(query)),
+        ])])),
+        ("to", datadog.json.int(to.saturating_mul(1_000))),
+    ])
+    datadog.Client.post_search("/api/v2/query/timeseries", datadog.json_api_document("timeseries_request", attributes)?)?
+}
+
+/// The metrics that have reported since `from`, in Unix seconds.
+pub fn list_active(from: i64) -> ListResponse needs { datadog.Client } fails { datadog.Error } {
+    let query = datadog.Query.new()
+    query.push_show("from", from)
+    datadog.Client.get_with_query(METRICS, query)?
+}
+
+pub fn get_metadata(metric_name: str) -> Metadata needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(datadog.endpoint(METRICS, metric_name)?)? }
+
+impl std.Json for Unit {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        let w = datadog.json.ObjectWriter.begin(mut out, mut at)
+        w.some_field("family", x.family, mut out, mut at)
+        w.some_field("name", x.name, mut out, mut at)
+        w.some_field("plural", x.plural, mut out, mut at)
+        w.some_field("scale_factor", x.scale_factor, mut out, mut at)
+        w.some_field("short_name", x.short_name, mut out, mut at)
+        w.finish(Map.new(), mut out, mut at)
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } { std.Json.from_json_at(bytes, mut at, 0)? }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let fields = datadog.json.Fields.read(bytes, mut at, depth)?
+        fields.drop_empty_text("scale_factor")
+        Unit {
+            family: fields.take("family")?,
+            name: fields.take("name")?,
+            plural: fields.take("plural")?,
+            scale_factor: fields.take("scale_factor")?,
+            short_name: fields.take("short_name")?,
+        }
+    }
+    fn absent() -> Self fails { std.json.Bad } { datadog.json.missing_object()? }
+}

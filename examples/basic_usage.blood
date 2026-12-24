@@ -1,0 +1,32 @@
+/// Lists the first monitors. Needs `DD_API_KEY` and `DD_APP_KEY`, and `DD_SITE` outside US1.
+///
+/// `blood run examples.basic_usage.main`
+namespace examples.basic_usage
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks, http.DnsLookup, std.Log.Null } {
+        try {
+            let config = datadog.Config.from_env()?
+            say("Connected to Datadog site: ${config.site}")
+            provide { http.Client.Reactor(config.reactor_config()), datadog.Client.Live(config) } { list_monitors()? }
+            0
+        } catch {
+            error => {
+                std.sys.Stdio.eprintln("$error")
+                1
+            }
+        }
+    }
+}
+
+fn list_monitors() needs { datadog.Client, std.sys.Stdio } fails { datadog.Error } {
+    let monitors = datadog.monitors.list()?
+    say("Found ${monitors.len()} monitors")
+    for i in 0..std.num.min(5u64, monitors.len()) {
+        let monitor = monitors[i]
+        let state = monitor.overall_state ?? "unknown"
+        say("  - ${monitor.name ?? "Unnamed"} (ID: ${monitor.id ?? 0}, state: $state)")
+    }
+}
+
+fn say(line: str) needs { std.sys.Stdio } { std.sys.Stdio.write_out("$line\n") ?? () }

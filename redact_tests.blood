@@ -1,0 +1,45 @@
+namespace datadog
+
+test "test_sanitize_json_api_key" {
+    let output = redact_labelled(r#"{"error": "Invalid api_key: abc123secret"}"#)
+    assert output == r#"{"error": "Invalid "api_key": "[REDACTED]""}"#
+}
+
+test "test_sanitize_header_style" {
+    assert redact_labelled("dd-api-key: secret123abc") == r#""dd-api-key": "[REDACTED]""#
+}
+
+test "test_sanitize_env_var_style" {
+    let output = redact_labelled("DD_API_KEY=mysecretkey and DD_APP_KEY=anothersecret")
+    assert output == r#""DD_API_KEY": "[REDACTED]" and "DD_APP_KEY": "[REDACTED]""#
+}
+
+test "test_sanitize_quoted_value" {
+    let output = redact_labelled(r#"{"api_key": "secret_value_here", "other": "data"}"#)
+    assert output == r#"{"api_key": "[REDACTED]", "other": "data"}"#
+}
+
+test "test_sanitize_no_secrets" {
+    let input = "This is a normal error message without any secrets"
+    assert redact_labelled(input) == input
+}
+
+test "test_sanitize_case_insensitive" {
+    assert redact_labelled("API_KEY=secret123") == r#""API_KEY": "[REDACTED]""#
+}
+
+test "single quotes, bare JSON values and values that were cut off are redacted" {
+    assert redact_labelled("app_key = 'one two', next") == r#""app_key": "[REDACTED]", next"#
+    assert redact_labelled(r#"{"apikey":12345,"x":1}"#) == r#"{"apikey": "[REDACTED]","x":1}"#
+    assert redact_labelled(r#"{"app_key": "abc123 and then the body was cu"#) == r#"{"app_key": "[REDACTED]""#
+}
+
+test "a name without a value is left alone" {
+    assert redact_labelled("api_key is missing") == "api_key is missing"
+    assert redact_labelled("the api_key:") == "the api_key:"
+}
+
+test "the configured keys are redacted wherever they stand" {
+    let output = redact("no such key test_api_key for test_app_key", testkit.config())
+    assert output == "no such key [REDACTED] for [REDACTED]"
+}

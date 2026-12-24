@@ -1,0 +1,9 @@
+/// The person a resource belongs to, as several endpoints describe them.
+namespace datadog
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct Creator {
+    pub email: Option<str> = .None,
+    pub handle: Option<str> = .None,
+    pub name: Option<str> = .None,
+}

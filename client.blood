@@ -1,0 +1,145 @@
+/// The client service every API module sends its requests through.
+namespace datadog
+
+/// Whether a request may be sent again after a passing failure.
+@derive(Copy, std.Eq, std.Show)
+pub enum Retry { Safe, Never }
+
+/// Which of Datadog's two hosts serves an endpoint.
+@derive(Copy, std.Eq, std.Show)
+pub enum Origin { Api, App }
+
+/// Validators of an earlier response, for a request that asks only for what changed since.
+@derive(std.Eq, std.Show)
+pub struct CacheInfo {
+    pub etag: Option<str> = .None,
+    pub last_modified: Option<str> = .None,
+}
+
+pub fn CacheInfo.has_validators(info: CacheInfo) -> bool { info.etag.is_some() || info.last_modified.is_some() }
+
+/// A decoded body with the validators to send next time.
+pub struct CachedResponse<T> {
+    pub data: T,
+    pub cache_info: CacheInfo,
+}
+
+/// One call to Datadog: what [[Client.send]] turns into HTTP requests.
+@derive(std.Eq, std.Show)
+pub struct Request {
+    pub method: http.Method,
+    /// Path on the host, such as `/api/v1/monitor`.
+    pub endpoint: str,
+    pub query: Query = Query.new(),
+    /// JSON text.
+    pub body: Option<str> = .None,
+    pub origin: Origin = .Api,
+    pub retry: Retry = .Never,
+    /// Present when "not modified" is an answer the caller can use.
+    pub validators: Option<CacheInfo> = .None,
+    /// Whether to read the body of a success.
+    pub wants_body: bool = true,
+}
+
+/// A success, or `304` when the request had `validators`.
+@derive(std.Eq)
+pub struct Response {
+    pub status: u16,
+    pub cache_info: CacheInfo = CacheInfo {},
+    pub body: Vec<u8> = [],
+}
+
+/// Sends authenticated requests under the configured retry, rate and size limits.
+pub shareable service Client {
+    fn send(request: Request) -> Response fails { Error };
+    /// The configuration in use.
+    fn config() -> Config;
+}
+
+pub fn Client.get<T: std.Json>(endpoint: str) -> T needs { Client } fails { Error } {
+    Client.get_with_query(endpoint, Query.new())?
+}
+
+pub fn Client.get_with_query<T: std.Json>(endpoint: str, query: Query) -> T needs { Client } fails { Error } {
+    decode_response(Client.send(Request {
+        method: .Get, endpoint: endpoint.clone(), query: query.clone(), retry: .Safe,
+    })?)?
+}
+
+/// Gets `endpoint` unless it is unchanged since `cache_info`, which gives `.None`. Pass
+/// `CacheInfo {}` the first time.
+pub fn Client.get_cached<T: std.Json>(endpoint: str, cache_info: CacheInfo) -> Option<CachedResponse<T>>
+    needs { Client } fails { Error }
+{
+    let response = Client.send(Request {
+        method: .Get, endpoint: endpoint.clone(), retry: .Safe, validators: .Some(cache_info.clone()),
+    })?
+    if response.status == 304 { return .None }
+    .Some(CachedResponse { data: decode_response(response)?, cache_info: response.cache_info })
+}
+
+/// Posts a change. It is sent once, because Datadog may have applied it even when no answer came.
+pub fn Client.post<T: std.Json, B: std.Json>(endpoint: str, body: B) -> T needs { Client } fails { Error } {
+    decode_response(Client.send(write_request(.Post, endpoint, body))?)?
+}
+
+/// Posts a search, which reads only and so may be sent again.
+pub fn Client.post_search<T: std.Json, B: std.Json>(endpoint: str, body: B) -> T needs { Client } fails { Error } {
+    Client.post_search_with_query(endpoint, Query.new(), body)?
+}
+
+pub fn Client.post_search_with_query<T: std.Json, B: std.Json>(endpoint: str, query: Query, body: B) -> T
+    needs { Client } fails { Error }
+{
+    let request = write_request(.Post, endpoint, body)
+    request.retry = .Safe
+    request.query = query.clone()
+    decode_response(Client.send(request)?)?
+}
+
+/// Posts a search to the host of the Datadog web app, which serves a few documented endpoints.
+pub fn Client.post_app_search<T: std.Json, B: std.Json>(endpoint: str, body: B) -> T needs { Client } fails { Error } {
+    let request = write_request(.Post, endpoint, body)
+    request.retry = .Safe
+    request.origin = .App
+    decode_response(Client.send(request)?)?
+}
+
+pub fn Client.put<T: std.Json, B: std.Json>(endpoint: str, body: B) -> T needs { Client } fails { Error } {
+    decode_response(Client.send(write_request(.Put, endpoint, body))?)?
+}
+
+pub fn Client.patch<T: std.Json, B: std.Json>(endpoint: str, body: B) -> T needs { Client } fails { Error } {
+    decode_response(Client.send(write_request(.Patch, endpoint, body))?)?
+}
+
+/// Deletes a resource, whatever the body of the success says.
+pub fn Client.delete(endpoint: str) needs { Client } fails { Error } {
+    let _ = Client.send(Request { method: .Delete, endpoint: endpoint.clone(), wants_body: false })?
+}
+
+pub fn Client.delete_with_response<T: std.Json>(endpoint: str) -> T needs { Client } fails { Error } {
+    decode_response(Client.send(Request { method: .Delete, endpoint: endpoint.clone() })?)?
+}
+
+/// Asks Datadog whether both keys are valid.
+pub fn Client.validate_keys() -> std.json.Value needs { Client } fails { Error } {
+    Client.get("/api/v2/validate_keys")?
+}
+
+priv fn write_request<B: std.Json>(method: http.Method, endpoint: str, body: B) -> Request {
+    Request { method, endpoint: endpoint.clone(), body: .Some(std.json.encode(body)) }
+}
+
+/// Some writes answer with an empty body, which reads as JSON `null`.
+priv fn decode_response<T: std.Json>(response: Response) -> T fails { Error } {
+    let decoded = if response.body.is_empty() {
+        try std.json.decode<T>("null")
+    } else {
+        try std.json.decode_bytes<T>(response.body)
+    }
+    match move decoded {
+        .Ok(value) => value,
+        .Err(bad) => fail Error.Json { bad },
+    }
+}

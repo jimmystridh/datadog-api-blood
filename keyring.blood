@@ -1,0 +1,74 @@
+/// The system's credential store, behind a service so that a program and its tests can choose one.
+namespace datadog
+
+/// Why the credential store could not answer. A missing entry is not a failure.
+@derive(std.Eq, std.Show)
+pub struct KeyringError { pub detail: str }
+
+/// Secrets by service and account name.
+pub shareable service Keyring default Keyring.Absent {
+    fn read(service_name: str, account: str) -> Option<std.Redacted<str>> fails { KeyringError };
+    fn write(service_name: str, account: str, secret: std.Redacted<str>) fails { KeyringError };
+}
+
+/// A system without a credential store: it holds nothing and takes nothing.
+pub layer Keyring.Absent: Keyring {
+    fn read(service_name: str, account: str) -> Option<std.Redacted<str>> fails { KeyringError } { .None }
+
+    fn write(service_name: str, account: str, secret: std.Redacted<str>) fails { KeyringError } {
+        fail KeyringError { detail: "no credential store is available" }
+    }
+}
+
+/// Keeps secrets for as long as the layer lives.
+pub layer Keyring.Memory: Keyring {
+    let entries: std.sync.Shared<std.sync.Mutex<Map<str, str>>> = std.sync.Shared.new_mutex(Map.new<str, str>())
+
+    fn read(service_name: str, account: str) -> Option<std.Redacted<str>> fails { KeyringError } {
+        let found = std.sync.Shared.with_mutex(entries) { mut e: Map<str, str> => e.get_cloned("$service_name/$account") }
+        if found is .Some(secret) { .Some(std.Redacted.new(secret)) } else { .None }
+    }
+
+    fn write(service_name: str, account: str, secret: std.Redacted<str>) fails { KeyringError } {
+        std.sync.Shared.with_mutex(entries) { mut e: Map<str, str> =>
+            e.insert("$service_name/$account", secret.expose().to_owned())
+        }
+    }
+}
+
+priv const SECURITY_TOOL: str = "/usr/bin/security"
+priv const SECURITY_ITEM_NOT_FOUND: u8 = 44
+priv const SECURITY_TIMEOUT_NS: u64 = 60_000_000_000
+
+/// Reads generic passwords from the macOS login keychain with Apple's `security` tool, which asks
+/// the user for access where the keychain requires it. It cannot write: the tool would take the
+/// secret as an argument that every process on the machine can see.
+pub layer Keyring.MacOs: Keyring needs { std.sys.Process } {
+    fn read(service_name: str, account: str) -> Option<std.Redacted<str>> fails { KeyringError } {
+        let output = std.sys.Process.run_status(security_lookup(service_name, account)) catch {
+            std.sys.IoError { kind, .. } => fail KeyringError { detail: "cannot run $SECURITY_TOOL: $kind" }
+        }
+        match output.status {
+            .Code { code: 0 } => .Some(std.Redacted.new(output.stdout.trim_end())),
+            .Code { code: SECURITY_ITEM_NOT_FOUND } => .None,
+            _ => fail KeyringError { detail: "$SECURITY_TOOL failed: ${output.stderr.trim()}" },
+        }
+    }
+
+    fn write(service_name: str, account: str, secret: std.Redacted<str>) fails { KeyringError } {
+        fail KeyringError {
+            detail: "store the entry with: security add-generic-password -U -s $service_name -a $account -w",
+        }
+    }
+}
+
+priv fn security_lookup(service_name: str, account: str) -> std.sys.Command {
+    std.sys.Command {
+        program: SECURITY_TOOL.clone(),
+        args: ["find-generic-password", "-s", service_name.clone(), "-a", account.clone(), "-w"],
+        cwd: "",
+        stdout: .Capture,
+        stderr: .Capture,
+        timeout_ns: SECURITY_TIMEOUT_NS,
+    }
+}

@@ -1,0 +1,51 @@
+namespace datadog.analytics
+
+test "ddsql_time_window_uses_timestamp_names" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let _ = run_ddsql("SELECT * FROM hosts", 1_700_000_000_000, 1_700_000_600_000, .None)?
+        let _ = run_ddsql("SELECT 1", 0, 1, .Some(50))?
+        let _ = fetch_ddsql("q-1")?
+        assert datadog.testkit.sent() == std.text.join([
+            r#"POST /api/v2/ddsql/query/tabular {"data":{"type":"ddsql_query_request","attributes":{"query":"SELECT * FROM hosts","time":{"from_timestamp":1700000000000,"to_timestamp":1700000600000}}}}"#,
+            r#"POST /api/v2/ddsql/query/tabular {"data":{"type":"ddsql_query_request","attributes":{"query":"SELECT 1","time":{"from_timestamp":0,"to_timestamp":1},"row_limit":50}}}"#,
+            r#"POST /api/v2/ddsql/query/tabular/fetch {"data":{"type":"ddsql_query_fetch_request","attributes":{"query_id":"q-1"}}}"#,
+        ], "\n")
+    }
+}
+
+test "a DDSQL query needs a text and a window" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        assert (try run_ddsql(" ", 0, 1, .None)) is .Err(.Config { .. })
+        assert (try run_ddsql("SELECT 1", 5, 5, .None)) is .Err(.Config { .. })
+        assert datadog.testkit.sent() == ""
+    }
+}
+
+test "Product Analytics answers in the shape that was asked for" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let query = datadog.json.object([("data_source", datadog.json.text("product_analytics"))])
+        let _ = query_product_analytics(.Scalar, query, 1, 2)?
+        let _ = query_product_analytics(.Timeseries, query, 1, 2)?
+        let body = r#"{"data":{"type":"formula_analytics_extended_request","attributes":{"query":{"data_source":"product_analytics"},"from":1,"to":2}}}"#
+        assert datadog.testkit.sent() == std.text.join([
+            "POST /api/v2/product-analytics/analytics/scalar $body",
+            "POST /api/v2/product-analytics/analytics/timeseries $body",
+        ], "\n")
+        assert (try query_product_analytics(.Scalar, .Null, 1, 2)) is .Err(.Config { .. })
+    }
+}
+
+test "cost recommendations take a filter and a page" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let _ = search_cost_recommendations(.Some("@resource_type:ec2"), datadog.Query.single("page[size]", "10"))?
+        assert http.ClientStubCtrl.requests()[0].headers.get("dd-operation-unstable") == .Some("true")
+        let _ = search_cost_recommendations(.None, datadog.Query.new())?
+        assert datadog.testkit.sent() == std.text.join([
+            r#"POST /api/v2/cost/recommendations?page%5Bsize%5D=10 {"data":{"type":"recommendations_filter","attributes":{"filter":"@resource_type:ec2"}}}"#,
+            r#"POST /api/v2/cost/recommendations {"data":{"type":"recommendations_filter","attributes":{}}}"#,
+        ], "\n")
+    }
+}

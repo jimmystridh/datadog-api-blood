@@ -1,0 +1,19 @@
+namespace datadog.network
+
+test "devices, interfaces and aggregates are read" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let _ = list_devices(datadog.Query.single("filter[tag]", "site:hq"))?
+        let _ = get_device("default:10.0.0.1")?
+        let _ = list_interfaces(datadog.Query.single("device_id", "default:10.0.0.1"))?
+        let _ = aggregate(.Connections, datadog.Query.of([("from", "1"), ("to", "2"), ("group_by", "client_service")]))?
+        let _ = aggregate(.Dns, datadog.Query.new())?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v2/ndm/devices?filter%5Btag%5D=site%3Ahq",
+            "GET /api/v2/ndm/devices/default%3A10.0.0.1",
+            "GET /api/v2/ndm/interfaces?device_id=default%3A10.0.0.1",
+            "GET /api/v2/network/connections/aggregate?from=1&to=2&group_by=client_service",
+            "GET /api/v2/network/dns/aggregate",
+        ], "\n")
+    }
+}

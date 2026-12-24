@@ -1,0 +1,39 @@
+/// Infrastructure: hosts and their tags.
+namespace datadog.infrastructure
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct HostsResponse {
+    pub host_list: Option<Vec<Host>> = .None,
+    pub total_matching: Option<i64> = .None,
+    pub total_returned: Option<i64> = .None,
+}
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct Host {
+    pub id: Option<i64> = .None,
+    pub name: Option<str> = .None,
+    pub up: Option<bool> = .None,
+    pub last_reported_time: Option<i64> = .None,
+    pub tags_by_source: Option<Map<str, Vec<str>>> = .None,
+    pub meta: Option<HostMeta> = .None,
+}
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct HostMeta {
+    pub agent_version: Option<str> = .None,
+    @std.Json(rename: "cpuCores", alias: "cpu_cores") pub cpu_cores: Option<i64> = .None,
+    pub platform: Option<str> = .None,
+}
+
+/// Each tag with the hosts that have it.
+@derive(std.Eq, std.Json, std.Show)
+pub struct TagsResponse { pub tags: Option<Map<str, Vec<str>>> = .None }
+
+pub fn list_hosts() -> HostsResponse needs { datadog.Client } fails { datadog.Error } { datadog.Client.get("/api/v1/hosts")? }
+
+/// The tags in use, or only those from `source`, such as `chef`.
+pub fn get_tags(source: Option<str>) -> TagsResponse needs { datadog.Client } fails { datadog.Error } {
+    let query = datadog.Query.new()
+    query.push_some("source", source)
+    datadog.Client.get_with_query("/api/v1/tags/hosts", query)?
+}

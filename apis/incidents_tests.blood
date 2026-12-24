@@ -1,0 +1,19 @@
+namespace datadog.incidents
+
+test "test_incidents_api_list" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 200, """
+            {"data": [{"id": "incident-001", "attributes": {"title": "Database outage", "state": "active",
+                "created": "2024-01-15T10:00:00Z", "modified": "2024-01-15T10:30:00Z"}}],
+             "meta": {"pagination": {"next_offset": 10, "size": 10}}}
+            """)
+        let response = list(datadog.OffsetPage.new(10, .None)?)?
+        assert datadog.testkit.sent() == "GET /api/v2/incidents?page%5Bsize%5D=10"
+        let .Some(incidents) = response.data else { assert false; return }
+        assert incidents.len() == 1
+        assert incidents[0].id == .Some("incident-001")
+        assert response.meta == .Some(Meta { pagination: .Some(Pagination { next_offset: .Some(10), size: .Some(10) }) })
+        let _ = list(datadog.OffsetPage.new(10, .Some(10))?)?
+        assert datadog.testkit.sent() == "GET /api/v2/incidents?page%5Bsize%5D=10&page%5Boffset%5D=10"
+    }
+}

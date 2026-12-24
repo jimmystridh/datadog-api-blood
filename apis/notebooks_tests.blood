@@ -1,0 +1,36 @@
+namespace datadog.notebooks
+
+test "test_notebooks_api_list" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 200, """
+            {"data": [{"id": 12345, "attributes": {"name": "Investigation Notes", "created": "2024-01-10T08:00:00Z", "modified": "2024-01-15T14:30:00Z"}}]}
+            """)
+        let response = list()?
+        assert datadog.testkit.sent() == "GET /api/v1/notebooks"
+        let .Some(notebooks) = response.data else { assert false; return }
+        assert notebooks.len() == 1
+        assert notebooks[0].id == .Some(12_345)
+    }
+}
+
+test "notebooks are searched, read, created, replaced and deleted" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        http.ClientStubCtrl.set_default_reply(.Some(.Ok { status: 200, body: std.bytes.of_str(r#"{"data":{}}"#) }))
+        let attributes = datadog.json.object([("name", datadog.json.text("Notes")), ("cells", datadog.json.list([]))])
+        let _ = search(datadog.Query.of([("query", "cpu"), ("count", "5")]))?
+        let _ = get("42")?
+        let _ = create(attributes)?
+        let _ = update("42", attributes)?
+        delete("42")?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v1/notebooks?query=cpu&count=5",
+            "GET /api/v1/notebooks/42",
+            r#"POST /api/v1/notebooks {"data":{"type":"notebooks","attributes":{"name":"Notes","cells":[]}}}"#,
+            r#"PUT /api/v1/notebooks/42 {"data":{"type":"notebooks","attributes":{"name":"Notes","cells":[]}}}"#,
+            "DELETE /api/v1/notebooks/42",
+        ], "\n")
+        assert (try create(datadog.json.list([]))) is .Err(.Config { .. })
+        assert (try get(" ")) is .Err(.Config { .. })
+        assert datadog.testkit.sent() == ""
+    }
+}

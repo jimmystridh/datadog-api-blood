@@ -1,0 +1,20 @@
+namespace datadog.users
+
+test "test_users_api_list" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 200, """
+            {"data": [{"id": "user-001", "attributes": {"name": "John Doe", "email": "john@example.com", "handle": "john.doe", "verified": true}}]}
+            """)
+        let response = list(datadog.NumberedPage.new(2, 25)?)?
+        assert datadog.testkit.sent() == "GET /api/v2/users?page%5Bnumber%5D=2&page%5Bsize%5D=25"
+        let .Some(users) = response.data else { assert false; return }
+        assert users.len() == 1
+        let .Some(attributes) = users[0].attributes else { assert false; return }
+        assert attributes.get_view("email") is .Some(email) && email.as_str() == .Some("john@example.com")
+    }
+}
+
+test "the older list of users reads" {
+    let response = std.json.decode<V1ListResponse>(r#"{"users": [{"handle": "john.doe", "verified": true, "disabled": false}]}"#)?
+    assert response.users == .Some([V1User { handle: .Some("john.doe"), verified: .Some(true) }])
+}

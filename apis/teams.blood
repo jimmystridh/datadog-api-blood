@@ -1,0 +1,19 @@
+/// Teams, page by page.
+namespace datadog.teams
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct ListResponse { pub data: Option<Vec<Team>> = .None }
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct Team {
+    pub id: Option<str> = .None,
+    pub attributes: Option<Attributes> = .None,
+}
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct Attributes {
+    pub name: Option<str> = .None,
+    pub handle: Option<str> = .None,
+}
+
+pub fn list(page: datadog.NumberedPage) -> ListResponse needs { datadog.Client } fails { datadog.Error } { datadog.Client.get_with_query("/api/v2/team", page.to_query())? }

@@ -1,0 +1,44 @@
+/// Reference tables and their rows.
+namespace datadog.reference_tables
+
+priv const TABLES: str = "/api/v2/reference-tables/tables"
+
+/// A row to write. `values` is an object with the columns by name.
+@derive(std.Eq)
+pub struct Row {
+    /// The value of the table's primary key.
+    pub id: str,
+    pub values: std.json.Value,
+}
+
+pub fn list(query: datadog.Query) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get_with_query(TABLES, query)? }
+
+pub fn get(table_id: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(datadog.endpoint(TABLES, table_id)?)? }
+
+pub fn create(attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.post(TABLES, datadog.json_api_document("reference_table", attributes)?)? }
+
+pub fn list_rows(table_id: str, query: datadog.Query) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get_with_query("${rows_path(table_id)?}/list", query)? }
+
+pub fn get_rows(table_id: str, row_ids: Vec<str>) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    if row_ids.is_empty() { fail datadog.Error.Config { message: "at least one row ID is required" } }
+    let query = datadog.Query.new()
+    for id in row_ids { query.push("row_id", id) }
+    datadog.Client.get_with_query(rows_path(table_id)?, query)?
+}
+
+/// Inserts rows, or replaces the ones whose ID is there already.
+pub fn upsert_rows(table_id: str, rows: Vec<Row>) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    if rows.is_empty() { fail datadog.Error.Config { message: "at least one row is required" } }
+    let data: Vec<std.json.Value> = []
+    for row in rows {
+        datadog.require_object(row.values, "values of a row")?
+        data.push(datadog.json.object([
+            ("id", datadog.json.text(row.id)),
+            ("type", datadog.json.text("row")),
+            ("attributes", datadog.json.object([("values", row.values.clone())])),
+        ]))
+    }
+    datadog.Client.post(rows_path(table_id)?, datadog.json.object([("data", datadog.json.list(move data))]))?
+}
+
+priv fn rows_path(table_id: str) -> str fails { datadog.Error } { "${datadog.endpoint(TABLES, table_id)?}/rows" }

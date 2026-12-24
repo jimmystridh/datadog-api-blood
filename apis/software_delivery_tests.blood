@@ -1,0 +1,87 @@
+namespace datadog.software_delivery
+
+test "CI pipelines and tests are searched and aggregated" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let search = datadog.EventSearch { query: "@ci.status:error", from: "now-1h", to: "now", limit: 5 }
+        let aggregation = datadog.EventAggregation { from: "now-1h", to: "now" }
+        for events in [CiEvents.Pipelines, CiEvents.Tests] {
+            let _ = search_ci_events(events, search)?
+            let _ = aggregate_ci_events(events, aggregation)?
+        }
+        let page = r#"{"filter":{"query":"@ci.status:error","from":"now-1h","to":"now"},"page":{"limit":5},"sort":"-timestamp"}"#
+        let counts = r#"{"filter":{"query":"*","from":"now-1h","to":"now"},"compute":[{"aggregation":"count"}],"group_by":[]}"#
+        assert datadog.testkit.sent() == std.text.join([
+            "POST /api/v2/ci/pipelines/events/search $page",
+            "POST /api/v2/ci/pipelines/analytics/aggregate $counts",
+            "POST /api/v2/ci/tests/events/search $page",
+            "POST /api/v2/ci/tests/analytics/aggregate $counts",
+        ], "\n")
+    }
+}
+
+test "flaky tests are searched and changed" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let fixed = datadog.json.object([("id", datadog.json.text("t1")), ("new_state", datadog.json.text("fixed"))])
+        let _ = search_flaky_tests("", 10, .None, false)?
+        let _ = search_flaky_tests("flaky_test_state:active", 10, .Some("next"), true)?
+        let _ = update_flaky_tests([fixed.clone()])?
+        assert datadog.testkit.sent() == std.text.join([
+            r#"POST /api/v2/test/flaky-test-management/tests {"data":{"type":"search_flaky_tests_request","attributes":{"filter":{"query":"*","include_history":false},"page":{"limit":10}}}}"#,
+            r#"POST /api/v2/test/flaky-test-management/tests {"data":{"type":"search_flaky_tests_request","attributes":{"filter":{"query":"flaky_test_state:active","include_history":true},"page":{"limit":10,"cursor":"next"}}}}"#,
+            r#"PATCH /api/v2/test/flaky-test-management/tests {"data":{"type":"update_flaky_test_state_request","attributes":{"tests":[{"id":"t1","new_state":"fixed"}]}}}"#,
+        ], "\n")
+        assert (try update_flaky_tests([])) is .Err(.Config { .. })
+        assert (try update_flaky_tests([fixed, .Null])) is .Err(.Config { .. })
+        assert datadog.testkit.sent() == ""
+    }
+}
+
+test "coverage is summed up for a branch, a commit or a pull request" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let scopes: Vec<CoverageScope> = [.Branch("main"), .Commit("abc"), .PullRequest(7)]
+        for scope in scopes { let _ = get_coverage_summary("https://git.example/a", scope)? }
+        let _ = get_coverage_files(datadog.json.object([("commit_sha", datadog.json.text("abc"))]))?
+        assert datadog.testkit.sent() == std.text.join([
+            r#"POST /api/v2/code-coverage/branch/summary {"data":{"type":"ci_app_coverage_branch_summary_request","attributes":{"branch":"main","repository_url":"https://git.example/a"}}}"#,
+            r#"POST /api/v2/code-coverage/commit/summary {"data":{"type":"ci_app_coverage_commit_summary_request","attributes":{"commit_sha":"abc","repository_url":"https://git.example/a"}}}"#,
+            r#"POST /api/v2/code-coverage/pr/summary {"data":{"type":"ci_app_coverage_pr_summary_request","attributes":{"pr_number":7,"repository_url":"https://git.example/a"}}}"#,
+            r#"POST /api/v2/code-coverage/files {"data":{"type":"ci_app_coverage_files_request","attributes":{"commit_sha":"abc"}}}"#,
+        ], "\n")
+        assert (try get_coverage_files(.Null)) is .Err(.Config { .. })
+    }
+}
+
+test "DORA deployments and Test Optimization settings are read" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let _ = search_dora_deployments(datadog.json.object([("query", datadog.json.text("service:web"))]))?
+        let _ = get_test_optimization_settings("git.example/a", "web", .None)?
+        let _ = get_test_optimization_settings("git.example/a", "web", .Some("ci"))?
+        let _ = get_flaky_tests_policies("git.example/a")?
+        assert datadog.testkit.sent() == std.text.join([
+            r#"POST /api/v2/dora/deployments {"data":{"type":"dora_deployments_list_request","attributes":{"query":"service:web"}}}"#,
+            r#"POST /api/v2/ci/test-optimization/settings/service {"data":{"type":"test_optimization_get_service_settings_request","attributes":{"repository_id":"git.example/a","service_name":"web"}}}"#,
+            r#"POST /api/v2/ci/test-optimization/settings/service {"data":{"type":"test_optimization_get_service_settings_request","attributes":{"repository_id":"git.example/a","service_name":"web","env":"ci"}}}"#,
+            r#"POST /api/v2/ci/test-optimization/settings/policies {"data":{"type":"test_optimization_get_flaky_tests_management_policies_request","attributes":{"repository_id":"git.example/a"}}}"#,
+        ], "\n")
+        assert (try search_dora_deployments(.Null)) is .Err(.Config { .. })
+    }
+}
+
+test "deployment gates and their evaluations are read" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let _ = list_deployment_gates(datadog.Query.single("page[size]", "5"))?
+        assert http.ClientStubCtrl.requests()[0].headers.get("dd-operation-unstable") == .Some("true")
+        let _ = get_deployment_gate("g1")?
+        let _ = list_deployment_gate_evaluations(datadog.Query.single("filter[gate_id]", "g1"))?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v2/deployment_gates?page%5Bsize%5D=5",
+            "GET /api/v2/deployment_gates/g1",
+            "GET /api/v2/deployment_gates/evaluations?filter%5Bgate_id%5D=g1",
+        ], "\n")
+    }
+}

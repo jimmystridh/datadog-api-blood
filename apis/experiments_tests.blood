@@ -1,0 +1,33 @@
+namespace datadog.experiments
+
+test "experiments are listed, read and created" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let _ = list(datadog.Query.single("page[limit]", "5"))?
+        let _ = get("e1")?
+        let _ = get_results("e1")?
+        let _ = get_diagnostics("e1")?
+        let _ = create(datadog.json.object([("name", datadog.json.text("Checkout"))]))?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v2/experiments?page%5Blimit%5D=5",
+            "GET /api/v2/experiments/e1",
+            "GET /api/v2/experiments/e1/results",
+            "GET /api/v2/experiments/e1/diagnostics",
+            r#"POST /api/v2/experiments {"data":{"type":"experiments","attributes":{"name":"Checkout"}}}"#,
+        ], "\n")
+    }
+}
+
+test "an experiment is started, concluded and cancelled" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let _ = start("e1")?
+        let _ = conclude("e1", "blue")?
+        let _ = cancel("e1", "Too few sessions")?
+        assert datadog.testkit.sent() == std.text.join([
+            r#"POST /api/v2/experiments/e1/start {"data":{"id":"e1","type":"start-experiment-request"}}"#,
+            r#"POST /api/v2/experiments/e1/conclude {"data":{"type":"conclude-experiment-request","id":"e1","attributes":{"decision_variant_key":"blue"}}}"#,
+            r#"POST /api/v2/experiments/e1/cancel {"data":{"type":"cancel-experiment-request","id":"e1","attributes":{"reason":"Too few sessions"}}}"#,
+        ], "\n")
+    }
+}

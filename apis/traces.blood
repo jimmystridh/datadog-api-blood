@@ -1,0 +1,64 @@
+/// APM traces with typed requests: span search, services, and which service calls which.
+/// [[datadog.apm]] has the newer calls.
+namespace datadog.traces
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct SearchRequest { pub data: SearchData }
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct SearchData {
+    pub attributes: SearchAttributes,
+    @std.Json(rename: "type") pub kind: str = "search_request",
+}
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct SearchAttributes {
+    pub filter: Filter,
+    @std.Json(omit_empty: true) pub page: Option<Page> = .None,
+    /// `timestamp` or `-timestamp`.
+    @std.Json(omit_empty: true) pub sort: Option<str> = .None,
+}
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct Filter {
+    pub from: str,
+    pub query: str,
+    pub to: str,
+}
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct Page {
+    @std.Json(omit_empty: true) pub cursor: Option<str> = .None,
+    @std.Json(omit_empty: true) pub limit: Option<i64> = .None,
+}
+
+@derive(std.Eq, std.Json)
+pub struct SearchResponse {
+    pub data: Option<Vec<std.json.Value>> = .None,
+    pub links: Option<std.json.Value> = .None,
+    pub meta: Option<std.json.Value> = .None,
+}
+
+/// The services that one service calls.
+@derive(std.Eq, std.Json, std.Show)
+pub struct Dependency { pub calls: Vec<str> }
+
+@derive(std.Eq, std.Json)
+pub struct ServicesResponse { pub data: std.json.Value }
+
+pub fn search_spans(request: SearchRequest) -> SearchResponse needs { datadog.Client } fails { datadog.Error } { datadog.Client.post_search("/api/v2/spans/events/search", request)? }
+
+pub fn list_services(environment: str) -> ServicesResponse needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.get_with_query("/api/v2/apm/services", datadog.Query.single("filter[env]", environment))?
+}
+
+/// Every service in `environment` with what it calls, from `start` to `end` in Unix seconds.
+pub fn get_service_dependencies(environment: str, primary_tag: Option<str>, start: Option<i64>, end: Option<i64>)
+    -> Map<str, Dependency> needs { datadog.Client } fails { datadog.Error }
+{
+    let query = datadog.Query.single("env", environment)
+    query.push_some("primary_tag", primary_tag)
+    query.push_some("start", start)
+    query.push_some("end", end)
+    datadog.Client.get_with_query("/api/v1/service_dependencies", query)?
+}

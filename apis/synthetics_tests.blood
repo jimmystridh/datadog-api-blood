@@ -1,0 +1,153 @@
+namespace datadog.synthetics
+
+test "test_synthetics_api_list_tests" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 200, """
+            {"tests": [{"public_id": "abc-def-123", "name": "API Health Check", "type": "api", "status": "live", "tags": ["env:production"]}]}
+            """)
+        let response = list()?
+        assert datadog.testkit.sent() == "GET /api/v1/synthetics/tests"
+        let .Some(tests) = response.tests else { assert false; return }
+        assert tests.len() == 1
+        assert tests[0].public_id == .Some("abc-def-123")
+    }
+}
+
+test "test_synthetics_api_get_test" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 200, """
+            {"public_id": "abc-def-123", "name": "API Health Check", "type": "api", "subtype": "http",
+             "config": {"request": {"method": "GET", "url": "https://api.example.com/health"},
+                        "assertions": [{"type": "statusCode", "operator": "is", "target": 200}]},
+             "options": {"tick_every": 300}, "locations": ["aws:us-east-1"], "status": "live"}
+            """)
+        let document = get("abc-def-123")?
+        assert datadog.testkit.sent() == "GET /api/v1/synthetics/tests/abc-def-123"
+        assert document.public_id() == .Some("abc-def-123")
+        assert document.name() == .Some("API Health Check")
+    }
+}
+
+test "test_synthetics_api_list_locations" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 200, """
+            {"locations": [{"id": "aws:us-east-1", "name": "N. Virginia (AWS)", "is_private": false},
+                           {"id": "aws:eu-central-1", "name": "Frankfurt (AWS)", "is_private": false, "region": {"name": "Europe", "id": "eu"}}]}
+            """)
+        let response = list_locations()?
+        assert datadog.testkit.sent() == "GET /api/v1/synthetics/locations"
+        assert response.locations.len() == 2
+        assert response.locations[1].r#region == .Some(Region { name: "Europe" })
+    }
+}
+
+priv fn new_test() -> CreateRequest {
+    CreateRequest {
+        name: "New API Test",
+        kind: .Api,
+        subtype: .Http,
+        config: TestConfig { request: Request { method: "GET", url: "https://example.com" }, assertions: [] },
+        options: Options { tick_every: 300 },
+        locations: ["aws:us-east-1"],
+        status: .Some("paused"),
+    }
+}
+
+test "test_synthetics_api_create_test" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Post, 200, """
+            {"public_id": "new-test-123", "name": "New API Test", "type": "api", "subtype": "http",
+             "config": {"request": {"method": "GET", "url": "https://example.com"}, "assertions": []},
+             "options": {"tick_every": 300}, "locations": ["aws:us-east-1"], "status": "paused"}
+            """)
+        let created = create(new_test())?
+        assert datadog.testkit.sent() == r#"POST /api/v1/synthetics/tests/api {"name":"New API Test","type":"api","subtype":"http","config":{"request":{"method":"GET","url":"https://example.com"},"assertions":[]},"options":{"tick_every":300},"locations":["aws:us-east-1"],"message":"","status":"paused"}"#
+        assert created.public_id == "new-test-123"
+    }
+}
+
+test "assertions, headers, options and retries have Datadog's names" {
+    let request = new_test()
+    let headers: Map<str, str> = Map.new()
+    headers.insert("Accept", "text/html")
+    request.config.request.headers = .Some(headers)
+    request.config.request.timeout = .Some(2.5)
+    request.config.assertions = [
+        Assertion { kind: .StatusCode, operator: .IsNot, target: datadog.json.int(500) },
+        Assertion { kind: .ResponseTime, operator: .LessThan, target: datadog.json.int(900) },
+        Assertion { kind: .Header, operator: .GreaterThan, target: datadog.json.int(1) },
+        Assertion { kind: .Body, operator: .DoesNotContain, target: datadog.json.text("error") },
+    ]
+    request.options.retry = .Some(Retry { count: 2, interval: 300 })
+    request.options.min_location_failed = .Some(1)
+    let text = std.json.encode(request)
+    assert text == r#"{"name":"New API Test","type":"api","subtype":"http","config":{"request":{"method":"GET","url":"https://example.com","timeout":2.5,"headers":{"Accept":"text/html"}},"assertions":[{"type":"statusCode","operator":"isNot","target":500},{"type":"responseTime","operator":"lessThan","target":900},{"type":"header","operator":"moreThan","target":1},{"type":"body","operator":"doesNotContain","target":"error"}]},"options":{"tick_every":300,"min_location_failed":1,"retry":{"count":2,"interval":300}},"locations":["aws:us-east-1"],"message":"","status":"paused"}"#
+    assert std.json.decode<CreateRequest>(text)? == request
+}
+
+test "synthetics_create_always_sends_the_required_message" {
+    let request = std.json.decode<CreateRequest>("""
+        {"name": "t", "type": "api", "subtype": "http", "config": {"request": {"method": "GET", "url": "https://example.com"}, "assertions": []},
+         "options": {"tick_every": 300}, "locations": []}
+        """)?
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Post, 200, """
+            {"public_id": "abc", "name": "t", "type": "api", "subtype": "http",
+             "config": {"request": {"method": "GET", "url": "https://example.com"}, "assertions": []},
+             "options": {"tick_every": 300}, "locations": [], "status": "live"}
+            """)
+        let _ = create(request)?
+        assert datadog.testkit.sent() == r#"POST /api/v1/synthetics/tests/api {"name":"t","type":"api","subtype":"http","config":{"request":{"method":"GET","url":"https://example.com"},"assertions":[]},"options":{"tick_every":300},"locations":[],"message":""}"#
+    }
+}
+
+test "synthetics_greater_than_uses_datadogs_name" {
+    let operator: AssertionOperator = .GreaterThan
+    assert std.json.encode(operator) == "\"moreThan\""
+    for name in ["moreThan", "greaterThan"] {
+        assert std.json.decode<AssertionOperator>("\"$name\"")? == .GreaterThan
+    }
+}
+
+test "test_synthetics_api_trigger_tests" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Post, 200, r#"{"triggered_check_ids": ["abc-123"], "results": [{"public_id": "abc-123", "result_id": "result-456"}]}"#)
+        let response = trigger(["abc-123"])?
+        assert datadog.testkit.sent() == r#"POST /api/v1/synthetics/tests/trigger {"tests":[{"public_id":"abc-123"}]}"#
+        assert response.triggered_check_ids.len() == 1
+    }
+}
+
+test "synthetics_updates_use_the_endpoint_of_the_test_type" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        for kind in ["api", "browser", "mobile"] {
+            http.ClientStubCtrl.clear_routes()
+            let stored = r#"{"public_id":"abc","name":"Old","type":"KIND","config":{"request":{"url":"https://a.example"}},"options":{"tick_every":60},"future":[1]}"#
+            datadog.testkit.answer(.Get, 200, stored.replace("KIND", kind))
+            datadog.testkit.answer(.Put, 200, stored)
+            let document = get("abc")?
+            document.apply_patch(datadog.SyntheticsTestPatch { name: .Some("New"), tick_every: .Some(300) })?
+            let _ = update("abc", document.into_update_payload())?
+            let body = r#"{"name":"New","type":"KIND","config":{"request":{"url":"https://a.example"}},"options":{"tick_every":300},"future":[1]}"#
+            assert datadog.testkit.sent() == "GET /api/v1/synthetics/tests/abc\nPUT /api/v1/synthetics/tests/$kind/abc ${body.replace("KIND", kind)}"
+        }
+    }
+}
+
+test "a test of another type is not replaced" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        for text in ["{}", r#"{"type": "network"}"#, r#"{"type": 1}"#] {
+            assert (try update("abc", std.json.decode<datadog.SyntheticsTestDocument>(text)?)) is .Err(.Config { .. })
+        }
+        assert datadog.testkit.sent() == ""
+    }
+}
+
+test "tests are deleted together" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Post, 200, r#"{"deleted_tests": [{"public_id": "a", "deleted_at": "2024-01-01T00:00:00Z"}]}"#)
+        let response = delete(DeleteRequest { public_ids: ["a", "b"], force_delete_dependencies: .Some(true) })?
+        assert response.deleted_tests == .Some([DeletedTest { public_id: .Some("a"), deleted_at: .Some("2024-01-01T00:00:00Z") }])
+        assert datadog.testkit.sent() == r#"POST /api/v1/synthetics/tests/delete {"force_delete_dependencies":true,"public_ids":["a","b"]}"#
+    }
+}

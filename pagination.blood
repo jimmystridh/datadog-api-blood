@@ -1,0 +1,55 @@
+/// Page parameters that are checked when they are made.
+namespace datadog
+
+priv const MAX_PAGE_SIZE: i64 = 100
+
+/// A page counted from one, for endpoints that take `page[number]`.
+@derive(Copy, std.Eq, std.Show)
+pub struct NumberedPage { priv number: i64 = 1, priv size: i64 = MAX_PAGE_SIZE }
+
+/// The first page, at the largest size.
+pub fn NumberedPage.first() -> NumberedPage { NumberedPage {} }
+
+/// Page `number` with `size` entries, 1 to 100.
+pub fn NumberedPage.new(number: i64, size: i64) -> NumberedPage fails { Error } {
+    if number < 1 { fail config_error("page number must be greater than zero") }
+    check_page_size(size)?
+    NumberedPage { number, size }
+}
+
+pub fn NumberedPage.number(page: NumberedPage) -> i64 { page.number }
+
+pub fn NumberedPage.size(page: NumberedPage) -> i64 { page.size }
+
+pub fn NumberedPage.to_query(page: NumberedPage) -> Query {
+    let query = Query.new()
+    query.push_show("page[number]", page.number)
+    query.push_show("page[size]", page.size)
+    query
+}
+
+/// A page that starts at an entry's position, for endpoints that take `page[offset]`.
+@derive(Copy, std.Eq, std.Show)
+pub struct OffsetPage { priv size: i64, priv offset: Option<i64> }
+
+/// `size` entries, 1 to 100, from `offset`; no offset leaves the start to Datadog.
+pub fn OffsetPage.new(size: i64, offset: Option<i64>) -> OffsetPage fails { Error } {
+    check_page_size(size)?
+    if offset is .Some(start) && start < 0 { fail config_error("page offset cannot be negative") }
+    OffsetPage { size, offset }
+}
+
+pub fn OffsetPage.size(page: OffsetPage) -> i64 { page.size }
+
+pub fn OffsetPage.offset(page: OffsetPage) -> Option<i64> { page.offset }
+
+pub fn OffsetPage.to_query(page: OffsetPage) -> Query {
+    let query = Query.new()
+    query.push_show("page[size]", page.size)
+    query.push_some("page[offset]", page.offset)
+    query
+}
+
+priv fn check_page_size(size: i64) fails { Error } {
+    if size < 1 || size > MAX_PAGE_SIZE { fail config_error("page size must be between 1 and 100") }
+}

@@ -1,0 +1,33 @@
+/// Incidents, page by page.
+namespace datadog.incidents
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct ListResponse {
+    pub data: Option<Vec<Incident>> = .None,
+    pub meta: Option<Meta> = .None,
+}
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct Incident {
+    pub id: Option<str> = .None,
+    pub attributes: Option<Attributes> = .None,
+}
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct Attributes {
+    pub title: Option<str> = .None,
+    pub state: Option<str> = .None,
+    pub created: Option<str> = .None,
+    pub modified: Option<str> = .None,
+}
+
+@derive(Copy, std.Eq, std.Json, std.Show)
+pub struct Meta { pub pagination: Option<Pagination> = .None }
+
+@derive(Copy, std.Eq, std.Json, std.Show)
+pub struct Pagination {
+    pub next_offset: Option<i64> = .None,
+    pub size: Option<i64> = .None,
+}
+
+pub fn list(page: datadog.OffsetPage) -> ListResponse needs { datadog.Client } fails { datadog.Error } { datadog.Client.get_with_query("/api/v2/incidents", page.to_query())? }

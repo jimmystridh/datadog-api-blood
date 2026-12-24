@@ -1,0 +1,84 @@
+namespace datadog
+
+priv fn api_failure(status: u16, message: str) -> Error { .Api { status, message: message.clone() } }
+
+test "test_config_error_display" {
+    assert "${config_error("Invalid configuration")}" == "Configuration error: Invalid configuration"
+}
+
+test "test_api_error_display" {
+    assert "${api_failure(404, "Not found")}" == "API error: 404 - Not found"
+}
+
+test "test_json_error" {
+    let decoded = try std.json.decode<std.json.Value>("invalid json")
+    let .Err(bad) = decoded else { assert false; return }
+    assert "${Error.Json { bad }}".starts_with("JSON serialization/deserialization error: expected ")
+}
+
+test "test_invalid_response_error" {
+    let shown = "${Error.InvalidResponse { message: "Bad format" }}"
+    assert shown == "Invalid response format: Bad format"
+}
+
+test "limits and deadlines say what was exceeded" {
+    assert "${Error.DeadlineExceeded { seconds: 90 }}" == "Request deadline exceeded after 90 seconds"
+    assert "${Error.ResponseTooLarge { size: 33, limit: 32 }}"
+        == "Response body exceeded the configured 32-byte limit (received at least 33 bytes)"
+}
+
+test "test_api_error_with_different_status_codes" {
+    let codes: Vec<u16> = [400, 401, 403, 404, 500, 502, 503]
+    for code in codes {
+        assert "${api_failure(code, "Error $code")}" == "API error: $code - Error $code"
+        assert api_failure(code, "").status_code() == .Some(code)
+    }
+}
+
+test "test_is_client_error" {
+    assert api_failure(400, "Bad Request").is_client_error()
+    assert api_failure(404, "Not Found").is_client_error()
+    assert !api_failure(500, "Server Error").is_client_error()
+}
+
+test "test_is_server_error" {
+    assert !api_failure(400, "Bad Request").is_server_error()
+    assert api_failure(500, "Server Error").is_server_error()
+    assert api_failure(503, "Service Unavailable").is_server_error()
+}
+
+test "test_specific_error_checks" {
+    let not_found = api_failure(404, "Not Found")
+    let unauthorized = api_failure(401, "Unauthorized")
+    assert not_found.is_not_found()
+    assert unauthorized.is_unauthorized()
+    assert api_failure(403, "Forbidden").is_forbidden()
+    assert api_failure(429, "Too Many Requests").is_rate_limited()
+    assert !not_found.is_unauthorized()
+    assert !unauthorized.is_not_found()
+}
+
+test "test_status_code" {
+    assert api_failure(404, "Not Found").status_code() == .Some(404)
+    assert config_error("test").status_code() == .None
+}
+
+test "test_is_retryable" {
+    let passing: Vec<u16> = [408, 429, 500, 502, 599]
+    for status in passing { assert api_failure(status, "").is_retryable() }
+    let lasting: Vec<u16> = [404, 400]
+    for status in lasting { assert !api_failure(status, "").is_retryable() }
+}
+
+test "failures to connect and timeouts are retryable, other transport failures are not" {
+    assert transport_failure(.Connect { detail: "refused" }).is_retryable()
+    assert transport_failure(.Timeout { phase: .Total }).is_retryable()
+    assert transport_failure(.Dns { host: "h", detail: "" }).is_retryable()
+    assert Error.DeadlineExceeded { seconds: 1 }.is_retryable()
+    assert !transport_failure(.InvalidUrl { detail: "" }).is_retryable()
+    assert !transport_failure(.BodyRead { detail: "" }).is_retryable()
+}
+
+priv fn transport_failure(move kind: http.RequestError) -> Error {
+    .Http { error: .Request { method: .Get, url: "https://api.datadoghq.eu/x", kind } }
+}

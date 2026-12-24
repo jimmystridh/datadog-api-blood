@@ -1,0 +1,40 @@
+namespace datadog.downtimes
+
+test "test_downtimes_api_list" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 200, """
+            [{"id": 1001, "scope": ["env:production"], "start": 1700000000, "end": 1700003600, "message": "Scheduled maintenance", "active": true}]
+            """)
+        let downtimes = list()?
+        assert datadog.testkit.sent() == "GET /api/v1/downtime"
+        assert downtimes.len() == 1
+        assert downtimes[0].id == .Some(1_001)
+        assert downtimes[0].active == .Some(true)
+    }
+}
+
+test "test_downtimes_api_create" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Post, 200, """
+            {"id": 1002, "scope": ["env:staging"], "start": 1700000000, "end": 1700007200, "message": "Testing", "active": true}
+            """)
+        let downtime = create(CreateRequest {
+            scope: ["env:staging"],
+            start: .Some(1_700_000_000),
+            end: .Some(1_700_007_200),
+            message: .Some("Testing"),
+        })?
+        assert datadog.testkit.sent() == r#"POST /api/v1/downtime {"scope":["env:staging"],"start":1700000000,"end":1700007200,"message":"Testing"}"#
+        assert downtime.id == .Some(1_002)
+        let _ = create(CreateRequest { scope: ["*"] })?
+        assert datadog.testkit.sent() == r#"POST /api/v1/downtime {"scope":["*"]}"#
+    }
+}
+
+test "test_downtimes_api_cancel" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Delete, 204, "")
+        cancel(1_001)?
+        assert datadog.testkit.sent() == "DELETE /api/v1/downtime/1001"
+    }
+}

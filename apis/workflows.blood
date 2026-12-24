@@ -1,0 +1,34 @@
+/// Workflow Automation: workflows and their runs.
+namespace datadog.workflows
+
+priv const WORKFLOWS: str = "/api/v2/workflows"
+
+pub fn list(query: datadog.Query) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get_with_query(WORKFLOWS, query)? }
+
+pub fn get(workflow_id: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(datadog.endpoint(WORKFLOWS, workflow_id)?)? }
+
+pub fn create(attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.post(WORKFLOWS, datadog.json_api_document("workflows", attributes)?)? }
+
+pub fn update(workflow_id: str, attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.patch(datadog.endpoint(WORKFLOWS, workflow_id)?, datadog.json_api_update("workflows", workflow_id, attributes)?)?
+}
+
+pub fn delete(workflow_id: str) needs { datadog.Client } fails { datadog.Error } { datadog.Client.delete(datadog.endpoint(WORKFLOWS, workflow_id)?)? }
+
+/// Starts a run with `payload` as its input.
+pub fn execute(workflow_id: str, payload: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.require_object(payload, "workflow payload")?
+    datadog.Client.post(instances_path(workflow_id)?, datadog.json.object([("meta", datadog.json.object([("payload", payload.clone())]))]))?
+}
+
+pub fn list_instances(workflow_id: str, query: datadog.Query) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get_with_query(instances_path(workflow_id)?, query)? }
+
+pub fn get_instance(workflow_id: str, instance_id: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.get(datadog.endpoint(instances_path(workflow_id)?, instance_id)?)?
+}
+
+pub fn cancel_instance(workflow_id: str, instance_id: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.put("${datadog.endpoint(instances_path(workflow_id)?, instance_id)?}/cancel", datadog.json.object([]))?
+}
+
+priv fn instances_path(workflow_id: str) -> str fails { datadog.Error } { "${datadog.endpoint(WORKFLOWS, workflow_id)?}/instances" }

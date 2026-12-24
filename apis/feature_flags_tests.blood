@@ -1,0 +1,35 @@
+namespace datadog.feature_flags
+
+test "flags and environments are listed, read and created" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let _ = list(datadog.Query.single("key", "new-checkout"))?
+        let _ = get("f1")?
+        let _ = create(datadog.json.object([("key", datadog.json.text("new-checkout"))]))?
+        let _ = list_environments(datadog.Query.new())?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v2/feature-flags?key=new-checkout",
+            "GET /api/v2/feature-flags/f1",
+            r#"POST /api/v2/feature-flags {"data":{"type":"feature-flags","attributes":{"key":"new-checkout"}}}"#,
+            "GET /api/v2/feature-flags/environments",
+        ], "\n")
+    }
+}
+
+test "a flag is allocated and switched in one environment" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let _ = update_allocations("f1", "prod/eu", [datadog.json.object([("key", datadog.json.text("half"))])])?
+        let _ = update_allocations("f1", "e1", [])?
+        let _ = set_environment_enabled("f1", "e1", true)?
+        let _ = set_environment_enabled("f1", "e1", false)?
+        assert datadog.testkit.sent() == std.text.join([
+            r#"PUT /api/v2/feature-flags/f1/environments/prod%2Feu/allocations {"data":[{"type":"allocations","attributes":{"key":"half"}}]}"#,
+            r#"PUT /api/v2/feature-flags/f1/environments/e1/allocations {"data":[]}"#,
+            "POST /api/v2/feature-flags/f1/environments/e1/enable {}",
+            "POST /api/v2/feature-flags/f1/environments/e1/disable {}",
+        ], "\n")
+        assert (try update_allocations("f1", "e1", [datadog.json.text("half")])) is .Err(.Config { .. })
+        assert datadog.testkit.sent() == ""
+    }
+}

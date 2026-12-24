@@ -1,0 +1,24 @@
+namespace datadog.alerting
+
+test "monitor definitions are checked, and groups and SLOs searched" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let _ = validate_monitor(datadog.json.object([("type", datadog.json.text("metric alert"))]))?
+        let _ = search_monitor_groups(datadog.Query.of([("query", "status:alert"), ("per_page", "5")]))?
+        let _ = search_slos(datadog.Query.single("query", "checkout"))?
+        assert datadog.testkit.sent() == std.text.join([
+            r#"POST /api/v1/monitor/validate {"type":"metric alert"}"#,
+            "GET /api/v1/monitor/groups/search?query=status%3Aalert&per_page=5",
+            "GET /api/v1/slo/search?query=checkout",
+        ], "\n")
+        assert (try validate_monitor(.Null)) is .Err(.Config { .. })
+        assert datadog.testkit.sent() == ""
+    }
+}
+
+test "an invalid definition gives Datadog's reasons" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Post, 400, r#"{"errors": ["The value provided for parameter 'query' is invalid"]}"#)
+        assert (try validate_monitor(datadog.json.object([]))) is .Err(error) && "$error".contains("parameter 'query' is invalid")
+    }
+}

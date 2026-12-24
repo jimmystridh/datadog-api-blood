@@ -1,0 +1,206 @@
+/// Synthetics: list, read, create, change, run and delete tests.
+namespace datadog.synthetics
+
+priv const TESTS: str = "/api/v1/synthetics/tests"
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct ListResponse { pub tests: Option<Vec<Summary>> = .None }
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct Summary {
+    pub public_id: Option<str> = .None,
+    pub name: Option<str> = .None,
+    @std.Json(rename: "type") pub kind: Option<str> = .None,
+    pub status: Option<str> = .None,
+    pub tags: Option<Vec<str>> = .None,
+}
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct LocationsResponse { pub locations: Vec<Location> }
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct Location {
+    pub id: str,
+    pub name: str,
+    pub is_private: Option<bool> = .None,
+    pub r#region: Option<Region> = .None,
+}
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct Region { pub name: str }
+
+@derive(Copy, std.Eq, std.Json, std.Show)
+@std.Json(rename_all: "lowercase")
+pub enum Kind { Api, Browser }
+
+@derive(Copy, std.Eq, std.Json, std.Show)
+@std.Json(rename_all: "lowercase")
+pub enum Subtype { Http, Ssl, Tcp, Dns, Multi, Grpc }
+
+@derive(Copy, std.Eq, std.Json, std.Show)
+@std.Json(rename_all: "camelCase")
+pub enum AssertionType { StatusCode, ResponseTime, Body, Header }
+
+@derive(Copy, std.Eq, std.Show)
+pub enum AssertionOperator { Is, IsNot, LessThan, GreaterThan, Contains, DoesNotContain }
+
+@derive(std.Eq, std.Json)
+pub struct Assertion {
+    @std.Json(rename: "type") pub kind: AssertionType,
+    pub operator: AssertionOperator,
+    /// A number or text, as the assertion type needs.
+    pub target: std.json.Value,
+}
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct Request {
+    pub method: str,
+    pub url: str,
+    /// In seconds.
+    @std.Json(omit_empty: true) pub timeout: Option<f64> = .None,
+    @std.Json(omit_empty: true) pub headers: Option<Map<str, str>> = .None,
+    @std.Json(omit_empty: true) pub body: Option<str> = .None,
+}
+
+@derive(std.Eq, std.Json)
+pub struct TestConfig {
+    pub request: Request,
+    pub assertions: Vec<Assertion>,
+}
+
+@derive(Copy, std.Eq, std.Json, std.Show)
+pub struct Options {
+    /// Seconds between runs.
+    pub tick_every: i64,
+    @std.Json(omit_empty: true) pub min_failure_duration: Option<i64> = .None,
+    @std.Json(omit_empty: true) pub min_location_failed: Option<i64> = .None,
+    @std.Json(omit_empty: true) pub retry: Option<Retry> = .None,
+}
+
+@derive(Copy, std.Eq, std.Json, std.Show)
+pub struct Retry {
+    pub count: i64,
+    /// In milliseconds.
+    pub interval: i64,
+}
+
+@derive(std.Eq, std.Json)
+pub struct CreateRequest {
+    pub name: str,
+    @std.Json(rename: "type") pub kind: Kind = .Api,
+    pub subtype: Subtype = .Http,
+    pub config: TestConfig,
+    pub options: Options,
+    pub locations: Vec<str>,
+    /// What a notification says.
+    pub message: str = "",
+    @std.Json(omit_empty: true) pub tags: Option<Vec<str>> = .None,
+    /// `live` or `paused`.
+    @std.Json(omit_empty: true) pub status: Option<str> = .None,
+}
+
+@derive(std.Eq, std.Json)
+pub struct Created {
+    pub public_id: str,
+    pub name: str,
+    @std.Json(rename: "type") pub kind: Kind,
+    pub subtype: Subtype,
+    pub config: TestConfig,
+    pub options: Options,
+    pub locations: Vec<str>,
+    @std.Json(omit_empty: true) pub message: Option<str> = .None,
+    @std.Json(omit_empty: true) pub tags: Option<Vec<str>> = .None,
+    pub status: str,
+}
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct TriggerResponse {
+    pub triggered_check_ids: Vec<str>,
+    pub results: Vec<TriggerResult>,
+}
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct TriggerResult {
+    pub public_id: str,
+    pub result_id: str,
+}
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct DeleteRequest {
+    /// Whether to delete tests that others use, such as subtests.
+    @std.Json(omit_empty: true) pub force_delete_dependencies: Option<bool> = .None,
+    pub public_ids: Vec<str>,
+}
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct DeleteResponse { pub deleted_tests: Option<Vec<DeletedTest>> = .None }
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct DeletedTest {
+    pub deleted_at: Option<str> = .None,
+    pub public_id: Option<str> = .None,
+}
+
+pub fn list() -> ListResponse needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(TESTS)? }
+
+/// The test with every member it has, whatever its type.
+pub fn get(public_id: str) -> datadog.SyntheticsTestDocument needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(datadog.endpoint(TESTS, public_id)?)? }
+
+pub fn list_locations() -> LocationsResponse needs { datadog.Client } fails { datadog.Error } { datadog.Client.get("/api/v1/synthetics/locations")? }
+
+/// Creates an API test.
+pub fn create(request: CreateRequest) -> Created needs { datadog.Client } fails { datadog.Error } { datadog.Client.post("$TESTS/api", request)? }
+
+/// Replaces the test with `document`, which must have the `type` that [[get]] gave it.
+pub fn update(public_id: str, document: datadog.SyntheticsTestDocument) -> datadog.SyntheticsTestDocument needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.put(datadog.endpoint("$TESTS/${updatable_kind(document)?}", public_id)?, document)?
+}
+
+/// Runs the tests now, outside their schedule.
+pub fn trigger(public_ids: Vec<str>) -> TriggerResponse needs { datadog.Client } fails { datadog.Error } {
+    let tests = [datadog.json.object([("public_id", datadog.json.text(id))]) for id in public_ids]
+    datadog.Client.post("$TESTS/trigger", datadog.json.object([("tests", datadog.json.list(move tests))]))?
+}
+
+pub fn delete(request: DeleteRequest) -> DeleteResponse needs { datadog.Client } fails { datadog.Error } { datadog.Client.post("$TESTS/delete", request)? }
+
+/// Datadog replaces each type of test at its own path.
+priv fn updatable_kind(document: datadog.SyntheticsTestDocument) -> str fails { datadog.Error } {
+    let kind = document.test_type() ?? ""
+    match kind {
+        "api" | "browser" | "mobile" => kind,
+        _ => fail datadog.Error.Config { message: "only a Synthetics test of type api, browser or mobile can be updated" },
+    }
+}
+
+priv fn operator_name(operator: AssertionOperator) -> str {
+    match operator {
+        .Is => "is",
+        .IsNot => "isNot",
+        .LessThan => "lessThan",
+        .GreaterThan => "moreThan",
+        .Contains => "contains",
+        .DoesNotContain => "doesNotContain",
+    }
+}
+
+impl std.Json for AssertionOperator {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) { std.Json.to_json(operator_name(x), mut out, mut at) }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } { std.Json.from_json_at(bytes, mut at, 0)? }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let start = at
+        let name = std.Json.from_json_at<str>(bytes, mut at, depth)?
+        match name {
+            "is" => .Is,
+            "isNot" => .IsNot,
+            "lessThan" => .LessThan,
+            "moreThan" | "greaterThan" => .GreaterThan,
+            "contains" => .Contains,
+            "doesNotContain" => .DoesNotContain,
+            _ => fail std.json.Bad { at: start, expected: "an assertion operator", found: .Str },
+        }
+    }
+    fn absent() -> Self fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, expected: "an assertion operator", found: .Missing }
+    }
+}

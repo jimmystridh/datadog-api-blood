@@ -1,0 +1,565 @@
+namespace datadog
+
+priv const MS: u64 = 1_000_000
+
+priv fn eu_config() -> Config { testkit.config().with_site("datadoghq.eu") }
+
+/// Retries wait a millisecond or two, so that the waits in a test are easy to add up.
+priv fn retrying(max_retries: u32) -> Config {
+    let config = eu_config()
+    config.retry = RetryConfig { max_retries, initial_backoff_ms: 1, max_backoff_ms: 2 }
+    config
+}
+
+priv fn failing(status: u16) -> testkit.Reply { testkit.Reply { status, body: "unavailable" } }
+
+priv fn ok(body: str) -> testkit.Reply { testkit.Reply { body: body.clone() } }
+
+priv fn refusal(config: Config) -> str {
+    try { let _ = authenticated_headers(config)?; "accepted" } catch { error => "$error" }
+}
+
+test "test_client_creation" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), Client.Live(testkit.config()) } {
+        assert Client.config().api_key.eq_str("test_api_key")
+        assert Client.config().app_key.eq_str("test_app_key")
+    }
+}
+
+test "test_client_config_access" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), Client.Live(eu_config()) } {
+        assert Client.config().site == "datadoghq.eu"
+    }
+}
+
+test "a client is not made for a configuration that cannot work" {
+    assert refusal(eu_config()) == "accepted"
+    assert refusal(testkit.config().with_site("attacker.example")).starts_with("Configuration error: Unsupported DD_SITE")
+    assert refusal(testkit.config().with_base_url("http://attacker.example")).starts_with("Configuration error: Base URL overrides must use HTTPS")
+    let unlimited = eu_config()
+    unlimited.rate_limit = RateLimitConfig.per_second(0)
+    assert refusal(unlimited) == "Configuration error: Rate limit must be greater than zero when enabled"
+    unlimited.rate_limit.enabled = false
+    assert refusal(unlimited) == "accepted"
+}
+
+test "a refused configuration fails the layer that provides the client" {
+    let started = try {
+        provide {
+            std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()),
+            Client.Live(testkit.config().with_site("attacker.example")),
+        } { "started" }
+    } catch { error => "$error" }
+    assert started.starts_with("Configuration error: ")
+}
+
+test "a key that no header can hold is refused without showing it" {
+    assert refusal(Config.new("hunter2\nX-Other: 1", "app")) == "Configuration error: Invalid API key: it has a character that an HTTP header cannot hold"
+    assert refusal(Config.new("api", "hunter2\r\n")) == "Configuration error: Invalid app key: it has a character that an HTTP header cannot hold"
+}
+
+test "test_default_headers_mark_credentials_sensitive" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), Client.Live(eu_config()) } {
+        http.ClientStubCtrl.set_default_reply(.Some(.Ok { status: 200 }))
+        let _: std.json.Value = Client.get("/api/v1/monitor")?
+        let sent = http.ClientStubCtrl.requests()
+        assert sent[0].headers.get("dd-api-key") == .Some("test_api_key")
+        assert sent[0].headers.get("dd-application-key") == .Some("test_app_key")
+        assert sent[0].headers.get("User-Agent") == .Some("datadog-api/0.2.0")
+        assert !"${Client.config()}".contains("test_api_key")
+    }
+}
+
+test "every site serves v1, v2 and app endpoints from its own hosts" {
+    for site in SUPPORTED_SITES {
+        let config = testkit.config().with_site(site)
+        let app_origin = config.app_base_url()
+        provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), Client.Live(config) } {
+            http.ClientStubCtrl.set_default_reply(.Some(.Ok { status: 200 }))
+            let _: std.json.Value = Client.get("/api/v1/monitor")?
+            let _: std.json.Value = Client.get_with_query("/api/v2/team", Query.of([("page[size]", "5")]))?
+            let _: std.json.Value = Client.post("/api/v2/cases", json.object([]))?
+            let _: std.json.Value = Client.post_app_search("/api/v1/logs-analytics/list", json.object([]))?
+            let urls = [request.url.clone() for request in http.ClientStubCtrl.requests()]
+            assert urls == [
+                "https://api.$site/api/v1/monitor",
+                "https://api.$site/api/v2/team?page%5Bsize%5D=5",
+                "https://api.$site/api/v2/cases",
+                "$app_origin/api/v1/logs-analytics/list",
+            ]
+        }
+    }
+}
+
+test "every helper sends its method, query and body" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), Client.Live(eu_config()) } {
+        http.ClientStubCtrl.set_default_reply(.Some(.Ok { status: 200, body: std.bytes.of_str("[1]") }))
+        let body = json.object([("a", json.int(1))])
+        assert Client.get<Vec<i64>>("/x")? == [1]
+        assert Client.post<Vec<i64>, std.json.Value>("/x", body)? == [1]
+        assert Client.post_search<Vec<i64>, std.json.Value>("/x", body)? == [1]
+        assert Client.post_search_with_query<Vec<i64>, std.json.Value>("/x", Query.of([("q", "a b&c")]), body)? == [1]
+        assert Client.put<Vec<i64>, std.json.Value>("/x", body)? == [1]
+        assert Client.patch<Vec<i64>, std.json.Value>("/x", body)? == [1]
+        assert Client.delete_with_response<Vec<i64>>("/x")? == [1]
+        Client.delete("/x")?
+        let sent = http.ClientStubCtrl.requests()
+        assert [method_name(request.method) for request in sent] == ["GET", "POST", "POST", "POST", "PUT", "PATCH", "DELETE", "DELETE"]
+        assert sent[3].url == "https://api.datadoghq.eu/x?q=a+b%26c"
+        for i in 1..6 { assert sent[i].body == .Json { data: r#"{"a":1}"# } }
+        assert sent[0].body == .Empty && sent[6].body == .Empty && sent[7].body == .Empty
+        assert http.ClientStubCtrl.open_body_count() == 0
+    }
+}
+
+test "an empty success reads as null" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), Client.Live(eu_config()) } {
+        http.ClientStubCtrl.set_default_reply(.Some(.Ok { status: 204 }))
+        assert Client.post<std.json.Value, std.json.Value>("/x", json.object([]))? == .Null
+        assert Client.get<Option<i64>>("/x")? == .None
+        assert (try Client.get<i64>("/x")) is .Err(.Json { .. })
+    }
+}
+
+test "endpoints that need it are marked unstable" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), Client.Live(eu_config()) } {
+        http.ClientStubCtrl.set_default_reply(.Some(.Ok { status: 200 }))
+        let endpoints = ["/api/v2/incidents/1", "/api/v2/deployment_gates", "/api/v2/cost/recommendations/x", "/api/v1/monitor"]
+        for path in endpoints { let _: std.json.Value = Client.get(path)? }
+        let marks = [request.headers.get("dd-operation-unstable") for request in http.ClientStubCtrl.requests()]
+        assert marks == [.Some("true"), .Some("true"), .Some("true"), .None]
+    }
+}
+
+test "read_requests_retry_but_write_requests_do_not" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), Client.Live(retrying(2)) } {
+        http.ClientStubCtrl.set_default_reply(.Some(.Ok { status: 503, body: std.bytes.of_str("unavailable") }))
+        assert (try Client.get<std.json.Value>("/retry-read")) == .Err(Error.Api { status: 503, message: "unavailable" })
+        assert http.ClientStubCtrl.request_count() == 3
+        http.ClientStubCtrl.clear_requests()
+        assert (try Client.post_search<std.json.Value, std.json.Value>("/retry-search", json.object([]))) is .Err(.Api { status: 503, .. })
+        assert http.ClientStubCtrl.request_count() == 3
+        http.ClientStubCtrl.clear_requests()
+        let empty = json.object([])
+        assert (try Client.post<std.json.Value, std.json.Value>("/write-once", empty)) is .Err(.Api { status: 503, .. })
+        assert (try Client.put<std.json.Value, std.json.Value>("/write-once", empty)) is .Err(.Api { status: 503, .. })
+        assert (try Client.patch<std.json.Value, std.json.Value>("/write-once", empty)) is .Err(.Api { status: 503, .. })
+        assert (try Client.delete("/write-once")) is .Err(.Api { status: 503, .. })
+        assert http.ClientStubCtrl.request_count() == 4
+        assert http.ClientStubCtrl.open_body_count() == 0
+    }
+}
+
+test "a retry that succeeds gives the answer" {
+    provide {
+        std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()),
+        testkit.Scripted([failing(500), testkit.Reply { failure: .Some(.Connect { detail: "refused" }) }, ok("[7]")]),
+        Client.Live(retrying(3)),
+    } {
+        assert Client.get<Vec<i64>>("/x")? == [7]
+        assert http.ClientStubCtrl.request_count() == 3
+    }
+}
+
+test "statuses and transport failures that will not pass are not retried" {
+    let final: Vec<testkit.Reply> = [
+        failing(400), failing(404), failing(301),
+        testkit.Reply { failure: .Some(.InvalidUrl { detail: "" }) },
+    ]
+    for i in 0..final.len() {
+        provide {
+            std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()),
+            testkit.Scripted([copy_of(final[i])]), Client.Live(retrying(3)),
+        } {
+            assert (try Client.get<std.json.Value>("/x")) is .Err
+            assert http.ClientStubCtrl.request_count() == 1
+        }
+    }
+}
+
+priv fn copy_of(reply: testkit.Reply) -> testkit.Reply { reply.clone() }
+
+test "waits grow up to the maximum, with up to a quarter more" {
+    let config = eu_config()
+    config.retry = RetryConfig { max_retries: 4, initial_backoff_ms: 100, max_backoff_ms: 500, backoff_multiplier: 2.0 }
+    provide { std.sys.Clock.Test, testkit.CaptureLog, http.Client.Stub(.empty()), Client.Live(config) } {
+        http.ClientStubCtrl.set_default_reply(.Some(.Ok { status: 503 }))
+        assert (try Client.get<std.json.Value>("/x")) is .Err
+        // The jitter is the clock's fraction of a second modulo a quarter of the wait: 0, then
+        // 100ms in, then 300ms in, then 700ms in.
+        let waits = [line.clone() for line in testkit.LogLines.all() if line.contains("Retrying")]
+        let expected: Vec<u64> = [
+            100,
+            200 + 100 * MS % 51,
+            400 + (300 * MS + 100 * MS % 51 * MS) % 101,
+        ]
+        assert waits.len() == 4
+        assert waits[0] == "Level.Warn Retrying transient Datadog API response method=GET endpoint=/x status=503 attempt=1 backoff_ms=${expected[0]}"
+        assert waits[1].ends_with("attempt=2 backoff_ms=${expected[1]}")
+        assert waits[2].ends_with("attempt=3 backoff_ms=${expected[2]}")
+        assert waits[3].contains("attempt=4 backoff_ms=5") || waits[3].contains("attempt=4 backoff_ms=6")
+    }
+}
+
+test "a 429 waits as long as x-ratelimit-reset says" {
+    provide {
+        std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()),
+        testkit.Scripted([testkit.Reply { status: 429, headers: [("X-RateLimit-Reset", "7")] }, ok("1")]),
+        Client.Live(retrying(1)),
+    } {
+        assert Client.get<i64>("/x")? == 1
+        assert std.sys.Clock.Test.reading() == 7_000 * MS
+    }
+}
+
+test "x-ratelimit-reset counts only for a 429 and only as a whole number" {
+    let odd: Vec<testkit.Reply> = [
+        testkit.Reply { status: 503, headers: [("X-RateLimit-Reset", "7")] },
+        testkit.Reply { status: 429, headers: [("X-RateLimit-Reset", "soon")] },
+        testkit.Reply { status: 429 },
+    ]
+    for reply in odd {
+        provide {
+            std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()),
+            testkit.Scripted([reply.clone(), ok("1")]), Client.Live(retrying(1)),
+        } {
+            assert Client.get<i64>("/x")? == 1
+            assert std.sys.Clock.Test.reading() == 1 * MS
+        }
+    }
+}
+
+/// Each reply comes first, before a good one, and with it the wait that it causes in milliseconds.
+test "retries_wait_as_long_as_retry_after_says" {
+    let waits: Vec<(testkit.Reply, u64)> = [
+        (testkit.Reply { status: 503, headers: [("Retry-After", "30")] }, 30_000),
+        (testkit.Reply { status: 429, headers: [("Retry-After", "30"), ("X-RateLimit-Reset", "0")] }, 30_000),
+        (testkit.Reply { status: 429, headers: [("Retry-After", "1"), ("X-RateLimit-Reset", "7")] }, 7_000),
+    ]
+    for (reply, wait_ms) in waits {
+        provide {
+            std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()),
+            testkit.Scripted([reply.clone(), ok("1")]), Client.Live(retrying(1)),
+        } {
+            assert Client.get<i64>("/x")? == 1
+            assert std.sys.Clock.Test.reading() == wait_ms * MS
+        }
+    }
+}
+
+test "an_unreadable_retry_after_leaves_the_usual_wait" {
+    provide {
+        std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()),
+        testkit.Scripted([testkit.Reply { status: 503, headers: [("Retry-After", "soon")] }, ok("1")]),
+        Client.Live(retrying(1)),
+    } {
+        assert Client.get<i64>("/x")? == 1
+        assert std.sys.Clock.Test.reading() == 1 * MS
+    }
+}
+
+test "a_longer_wait_than_the_deadline_returns_datadogs_answer_at_once" {
+    for header in ["Retry-After", "X-RateLimit-Reset"] {
+        let config = retrying(3)
+        config.http.total_timeout_secs = 5
+        let limited = testkit.Reply { status: 429, headers: [(header.clone(), "5")], body: "rate limited" }
+        provide {
+            std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()),
+            testkit.Scripted([move limited]), Client.Live(config),
+        } {
+            let error = try { let _ = Client.get<i64>("/x")?; "answered" } catch { error => "$error" }
+            assert error.contains("429") && error.contains("rate limited")
+            assert std.sys.Clock.Test.reading() == 0
+            assert http.ClientStubCtrl.request_count() == 1
+        }
+    }
+}
+
+test "an attempt that times out is retried until the deadline" {
+    let config = retrying(5)
+    config.http.timeout_secs = 2
+    config.http.total_timeout_secs = 5
+    provide {
+        std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()),
+        testkit.Scripted([testkit.Reply { head_after_ms: 60_000 }]), Client.Live(config),
+    } {
+        assert (try Client.get<i64>("/x")) == .Err(Error.DeadlineExceeded { seconds: 5 })
+        assert std.sys.Clock.Test.reading() <= 5_000 * MS && std.sys.Clock.Test.reading() >= 4_999 * MS
+    }
+}
+
+test "an attempt that times out is an HTTP failure when no attempt is left" {
+    let config = retrying(0)
+    config.http.timeout_secs = 2
+    provide {
+        std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()),
+        testkit.Scripted([testkit.Reply { head_after_ms: 60_000 }]), Client.Live(config),
+    } {
+        let result = try Client.get<i64>("/x")
+        assert result is .Err(error) && error is .Http { .. } && error.is_retryable()
+        assert std.sys.Clock.Test.reading() == 2_000 * MS
+    }
+}
+
+test "total_deadline_includes_response_body_streaming" {
+    let config = retrying(0)
+    config.http.timeout_secs = 10
+    config.http.total_timeout_secs = 1
+    provide {
+        std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()),
+        testkit.Scripted([testkit.Reply { chunk_after_ms: 2_000 }]), Client.Live(config),
+    } {
+        assert (try Client.get<std.json.Value>("/slow-body")) == .Err(Error.DeadlineExceeded { seconds: 1 })
+        assert std.sys.Clock.Test.reading() == 1_000 * MS
+        assert http.ClientStubCtrl.open_body_count() == 0
+    }
+}
+
+test "many small chunks cannot outlast the deadline" {
+    let config = retrying(0)
+    config.http.total_timeout_secs = 1
+    provide {
+        std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()),
+        testkit.Scripted([testkit.Reply { body: "[1,2,3,4,5,6,7,8]", chunk_after_ms: 300 }]), Client.Live(config),
+    } {
+        http.ClientStubCtrl.set_chunk_size(2)
+        assert (try Client.get<std.json.Value>("/slow-body")) == .Err(Error.DeadlineExceeded { seconds: 1 })
+        assert std.sys.Clock.Test.reading() == 1_200 * MS
+    }
+}
+
+test "every attempt takes a token, and an empty bucket waits within the deadline" {
+    let config = retrying(0)
+    config.rate_limit = RateLimitConfig.per_second(1)
+    config.http.total_timeout_secs = 1
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), Client.Live(config) } {
+        http.ClientStubCtrl.set_default_reply(.Some(.Ok { status: 200 }))
+        assert RateLimiter.available_tokens() == 2
+        for _ in 0..2 { let _: std.json.Value = Client.get("/x")? }
+        assert RateLimiter.available_tokens() == 0
+        assert (try Client.get<std.json.Value>("/x")) == .Err(Error.DeadlineExceeded { seconds: 1 })
+        std.sys.Clock.Test.advance(std.time.millis(1))
+        let _: std.json.Value = Client.get("/x")?
+        assert std.sys.Clock.Test.reading() == 1_000 * MS
+        assert http.ClientStubCtrl.request_count() == 3
+    }
+}
+
+test "response_bodies_are_bounded_before_deserialization" {
+    let config = eu_config()
+    config.http.max_response_bytes = 32
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), Client.Live(config) } {
+        http.ClientStubCtrl.set_default_reply(.Some(.Ok { status: 200, body: std.bytes.of_str("\"${"x".repeat(31)}\"") }))
+        assert (try Client.get<std.json.Value>("/oversized")) is .Err(.ResponseTooLarge { limit: 32, .. })
+        http.ClientStubCtrl.set_default_reply(.Some(.Ok { status: 200, body: std.bytes.of_str("\"${"x".repeat(30)}\"") }))
+        assert Client.get<str>("/exact")? == "x".repeat(30)
+        assert http.ClientStubCtrl.open_body_count() == 0
+    }
+}
+
+test "a body announced as too large is not read" {
+    let config = eu_config()
+    config.http.max_response_bytes = 32
+    provide {
+        std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()),
+        testkit.Scripted([testkit.Reply { headers: [("Content-Length", "5000")], chunk_after_ms: 1 }]), Client.Live(config),
+    } {
+        assert (try Client.get<std.json.Value>("/oversized")) == .Err(Error.ResponseTooLarge { size: 5_000, limit: 32 })
+        assert std.sys.Clock.Test.reading() == 0
+    }
+}
+
+test "a compressed response is decoded, and bounded by its decoded size" {
+    let config = eu_config()
+    config.http.max_response_bytes = 1_000
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), Client.Live(config) } {
+        http.ClientStubCtrl.set_chunk_size(7)
+        http.ClientStubCtrl.set_default_reply(.Some(gzip_reply(200, "[1,2]")))
+        assert Client.get<Vec<i64>>("/x")? == [1, 2]
+        http.ClientStubCtrl.set_default_reply(.Some(gzip_reply(200, "\"${"x".repeat(998)}\"")))
+        assert Client.get<str>("/x")? == "x".repeat(998)
+        http.ClientStubCtrl.set_default_reply(.Some(gzip_reply(200, "\"${"x".repeat(500_000)}\"")))
+        assert (try Client.get<std.json.Value>("/x")) == .Err(Error.ResponseTooLarge { size: 1_001, limit: 1_000 })
+        assert http.ClientStubCtrl.requests()[0].headers.get("Accept-Encoding") == .Some("gzip")
+        assert http.ClientStubCtrl.open_body_count() == 0
+    }
+}
+
+test "a compressed refusal is decoded too, up to its first 4096 bytes" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), Client.Live(retrying(0)) } {
+        http.ClientStubCtrl.set_default_reply(.Some(gzip_reply(403, "Forbidden, api_key: hunter2 ${"x".repeat(500_000)}")))
+        let result = try Client.get<std.json.Value>("/x")
+        assert result is .Err(.Api { status: 403, message }) && message.starts_with("Forbidden, \"api_key\": \"[REDACTED]\" xxx") && message.len() < 4_200
+    }
+}
+
+test "a damaged compressed body is an invalid response" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), Client.Live(retrying(0)) } {
+        http.ClientStubCtrl.set_default_reply(.Some(.Ok { status: 200, headers: gzip_headers(), body: std.bytes.of_str("not gzip at all, whatever the header says") }))
+        assert (try Client.get<std.json.Value>("/x")) is .Err(.InvalidResponse { .. })
+        let cut_off = std.compress.gzip.compress(std.bytes.of_str("[1,2,3,4,5,6,7,8,9]"))
+        for _ in 0..12 { let _ = cut_off.pop()? }
+        http.ClientStubCtrl.set_default_reply(.Some(.Ok { status: 200, headers: gzip_headers(), body: cut_off }))
+        assert (try Client.get<std.json.Value>("/x")) is .Err
+    }
+}
+
+priv fn gzip_reply(status: u16, body: str) -> http.StubReply {
+    .Ok { status, headers: gzip_headers(), body: std.compress.gzip.compress(std.bytes.of_str(body)) }
+}
+
+priv fn gzip_headers() -> http.ClientHeaders {
+    let headers = http.ClientHeaders.new()
+    assert (try headers.set("Content-Encoding", "gzip")).is_ok()
+    headers
+}
+
+test "the message of a refusal is its first 4096 bytes" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), Client.Live(retrying(0)) } {
+        http.ClientStubCtrl.set_default_reply(.Some(.Ok { status: 500, body: std.bytes.of_str("x".repeat(10_000)) }))
+        assert (try Client.get<std.json.Value>("/x")) == .Err(Error.Api { status: 500, message: "x".repeat(4_096) })
+    }
+}
+
+test "keys appear in no error and no log line" {
+    let body = r#"{"errors":["Invalid api_key: test_api_key","app key test_app_key is unknown"],"DD_APP_KEY":"other"}"#
+    provide {
+        std.sys.Clock.Test, testkit.CaptureLog, http.Client.Stub(.empty()),
+        testkit.Scripted([
+            testkit.Reply { status: 503, body: body.clone() },
+            testkit.Reply { failure: .Some(.Connect { detail: "refused" }) },
+            testkit.Reply { status: 403, body },
+        ]),
+        Client.Live(retrying(3)),
+    } {
+        let result = try Client.get<std.json.Value>("/x")
+        let .Err(error) = result else { assert false; return }
+        let seen = "$error ${std.text.join(testkit.LogLines.all(), "\n")}"
+        assert !seen.contains("test_api_key") && !seen.contains("test_app_key") && !seen.contains("other")
+        assert error.is_forbidden() && "$error".contains("[REDACTED]")
+        assert testkit.LogLines.all().len() == 4
+        assert testkit.LogLines.all()[3].starts_with("Level.Error Datadog API error status=403 message=")
+    }
+}
+
+test "test_cache_info_default" {
+    let info = CacheInfo {}
+    assert info.etag.is_none() && info.last_modified.is_none()
+    assert !info.has_validators()
+}
+
+test "test_cache_info_with_etag" { assert CacheInfo { etag: .Some("\"abc123\"") }.has_validators() }
+
+test "test_cache_info_with_last_modified" {
+    assert CacheInfo { last_modified: .Some("Wed, 21 Oct 2025 07:28:00 GMT") }.has_validators()
+}
+
+test "test_cached_response" {
+    provide {
+        std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()),
+        testkit.Scripted([
+            testkit.Reply { headers: [("ETag", "\"v1\""), ("Last-Modified", "Wed, 21 Oct 2025 07:28:00 GMT")], body: "[1,2,3]" },
+            testkit.Reply { status: 304 },
+            testkit.Reply { headers: [("ETag", "\"v2\"")], body: "[4]" },
+        ]),
+        Client.Live(eu_config()),
+    } {
+        let .Some(first) = Client.get_cached<Vec<i64>>("/api/v1/monitor", CacheInfo {})? else { assert false; return }
+        assert first.data == [1, 2, 3]
+        assert first.cache_info == CacheInfo { etag: .Some("\"v1\""), last_modified: .Some("Wed, 21 Oct 2025 07:28:00 GMT") }
+        assert Client.get_cached<Vec<i64>>("/api/v1/monitor", first.cache_info)? is .None
+        let .Some(changed) = Client.get_cached<Vec<i64>>("/api/v1/monitor", first.cache_info)? else { assert false; return }
+        assert changed.data == [4]
+        assert changed.cache_info == CacheInfo { etag: .Some("\"v2\"") }
+        let sent = http.ClientStubCtrl.requests()
+        assert sent[0].headers.get("If-None-Match") == .None && sent[0].headers.get("If-Modified-Since") == .None
+        assert sent[1].headers.get("If-None-Match") == .Some("\"v1\"")
+        assert sent[1].headers.get("If-Modified-Since") == .Some("Wed, 21 Oct 2025 07:28:00 GMT")
+    }
+}
+
+test "not modified is an error for a request that did not ask" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), Client.Live(eu_config()) } {
+        http.ClientStubCtrl.set_default_reply(.Some(.Ok { status: 304 }))
+        assert (try Client.get<std.json.Value>("/x")) is .Err(.Api { status: 304, .. })
+    }
+}
+
+priv fn redirect(status: u16, location: str) -> testkit.Reply {
+    testkit.Reply { status, headers: [("Location", location.clone())], body: "" }
+}
+
+test "redirects_never_send_the_keys_to_another_host" {
+    let elsewhere = [
+        "https://evil.example/x", "//evil.example/x", "http://api.datadoghq.eu/x", "https://api.datadoghq.eu:8443/x",
+        "https://api.datadoghq.eu.evil.example/x", "https://api.datadoghq.eu@evil.example/x",
+        "blob:https://api.datadoghq.eu/x", "",
+    ]
+    for status in [301u16, 302, 303, 307, 308] {
+        for location in elsewhere {
+            provide {
+                std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()),
+                testkit.Scripted([redirect(status, location)]), Client.Live(retrying(0)),
+            } {
+                let refused = Error.Api { status, message: "" }
+                assert (try Client.get<std.json.Value>("/x")) == .Err(refused.clone())
+                assert (try Client.post<std.json.Value, i64>("/x", 1)) == .Err(refused)
+                assert testkit.sent() == "GET /x\nPOST /x 1"
+            }
+        }
+    }
+}
+
+test "redirects_within_the_same_host_are_followed" {
+    provide {
+        std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()),
+        testkit.Scripted([redirect(308, "/new?a=1"), redirect(302, "HTTPS://API.datadoghq.eu:443/newer"), ok(r#"{"ok":true}"#)]),
+        Client.Live(retrying(0)),
+    } {
+        assert Client.get<std.json.Value>("/old")?.encode() == r#"{"ok":true}"#
+        let requests = http.ClientStubCtrl.requests()
+        assert requests.len() == 3 && requests.all({ request => request.headers.get("dd-api-key") == .Some("test_api_key") })
+        assert testkit.sent() == "GET /old\nGET /new?a=1\nGET /newer"
+    }
+    provide {
+        std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), testkit.Scripted([redirect(308, "/loop")]), Client.Live(retrying(3)),
+    } {
+        let .Err(.Http { error }) = try Client.get<std.json.Value>("/loop") else { assert false; return }
+        assert error is .Request { kind: .TooManyRedirects { max: 10 }, .. }
+        assert http.ClientStubCtrl.request_count() == 11
+    }
+}
+
+test "a redirect keeps the body of a write only when its status says so" {
+    let expected: Vec<(u16, str)> = [(301, "GET /new"), (302, "GET /new"), (303, "GET /new"), (307, "POST /new 1"), (308, "POST /new 1")]
+    for (status, second) in expected {
+        provide {
+            std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()),
+            testkit.Scripted([redirect(status, "/new"), ok("2")]), Client.Live(retrying(0)),
+        } {
+            assert Client.post<i64, i64>("/old", 1)? == 2
+            assert testkit.sent() == "POST /old 1\n$second"
+        }
+    }
+}
+
+test "redirects share the time of one attempt" {
+    let config = retrying(0)
+    config.http.timeout_secs = 5
+    let slow = testkit.Reply { status: 307, headers: [("Location", "/next")], head_after_ms: 2_000 }
+    provide {
+        std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), testkit.Scripted([slow]), Client.Live(config),
+    } {
+        assert (try Client.get<i64>("/x")) is .Err(.Http { .. })
+        assert std.sys.Clock.Test.reading() == 5_000 * MS
+        assert http.ClientStubCtrl.request_count() == 2
+    }
+}
+
+test "error_messages_never_repeat_the_configured_keys" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), Client.Live(eu_config()) } {
+        testkit.answer(.Get, 403, "test_api_key may not use test_app_key here")
+        let .Err(error) = try Client.get<std.json.Value>("/x") else { assert false; return }
+        assert "$error" == "API error: 403 - [REDACTED] may not use [REDACTED] here"
+    }
+}

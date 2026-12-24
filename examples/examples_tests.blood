@@ -1,0 +1,11 @@
+namespace examples.error_handling
+
+test "every kind of failure has its advice" {
+    assert advice(.Api { status: 404, message: "" }) == "There is no such monitor"
+    assert advice(.Api { status: 401, message: "" }).starts_with("Authentication failed")
+    assert advice(.Api { status: 429, message: "" }).starts_with("Datadog's rate limit")
+    assert advice(.Api { status: 503, message: "" }).starts_with("A passing failure")
+    assert advice(.DeadlineExceeded { seconds: 90 }).starts_with("A passing failure")
+    assert advice(.Api { status: 400, message: "bad query" }) == "Datadog answered 400: bad query"
+    assert advice(.Config { message: "no key" }) == "The configuration is wrong: no key"
+}

@@ -1,0 +1,51 @@
+namespace datadog.metrics_config
+
+test "the tags, volumes and cardinality of a metric are read" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let _ = list_tags("app.hits", datadog.Query.single("window[seconds]", "3600"))?
+        let _ = get_volumes("app.hits", datadog.Query.new())?
+        let _ = get_tag_cardinalities("app.hits")?
+        let _ = estimate_output_series("app.hits", datadog.Query.single("filter[groups]", "env,host"))?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v2/metrics/app.hits/all-tags?window%5Bseconds%5D=3600",
+            "GET /api/v2/metrics/app.hits/volumes",
+            "GET /api/v2/metrics/app.hits/tag-cardinalities",
+            "GET /api/v2/metrics/app.hits/estimate?filter%5Bgroups%5D=env%2Chost",
+        ], "\n")
+    }
+}
+
+test "tag configurations are managed" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let attributes = datadog.json.object([("tags", datadog.json.list([datadog.json.text("env")]))])
+        let _ = get_tag_configuration("app.hits")?
+        let _ = create_tag_configuration("app.hits", attributes)?
+        let _ = update_tag_configuration("app.hits", attributes)?
+        delete_tag_configuration("app.hits")?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v2/metrics/app.hits/tags",
+            r#"POST /api/v2/metrics/app.hits/tags {"data":{"type":"manage_tags","id":"app.hits","attributes":{"tags":["env"]}}}"#,
+            r#"PATCH /api/v2/metrics/app.hits/tags {"data":{"type":"manage_tags","id":"app.hits","attributes":{"tags":["env"]}}}"#,
+            "DELETE /api/v2/metrics/app.hits/tags",
+        ], "\n")
+    }
+}
+
+test "derived metrics are managed" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let attributes = datadog.json.object([("definition", datadog.json.object([]))])
+        let _ = get_derived_metric("app.total")?
+        let _ = create_derived_metric("app.total", attributes)?
+        let _ = update_derived_metric("app.total", attributes)?
+        delete_derived_metric("app.total")?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v2/metrics/derived-metrics/app.total",
+            r#"POST /api/v2/metrics/derived-metrics {"data":{"type":"derived_metrics","id":"app.total","attributes":{"definition":{}}}}"#,
+            r#"PUT /api/v2/metrics/derived-metrics/app.total {"data":{"type":"derived_metrics","id":"app.total","attributes":{"definition":{}}}}"#,
+            "DELETE /api/v2/metrics/derived-metrics/app.total",
+        ], "\n")
+    }
+}

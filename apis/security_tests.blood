@@ -1,0 +1,148 @@
+namespace datadog.security
+
+test "test_security_api_list_rules" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        // The source's fixture has these members under `attributes`; Datadog sends them at the top.
+        datadog.testkit.answer(.Get, 200, """
+            {"data": [{"id": "rule-001", "name": "SSH Brute Force Detection", "isEnabled": true,
+                "message": "Multiple failed SSH attempts detected", "cases": []}]}
+            """)
+        let response = list_rules()?
+        assert datadog.testkit.sent() == "GET /api/v2/security_monitoring/rules"
+        assert response.data == .Some([Rule {
+            id: .Some("rule-001"),
+            name: .Some("SSH Brute Force Detection"),
+            is_enabled: .Some(true),
+            message: .Some("Multiple failed SSH attempts detected"),
+        }])
+    }
+}
+
+test "detection rules are checked and managed" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let rule = datadog.json.object([("name", datadog.json.text("Brute force"))])
+        let _ = get_rule("r1")?
+        let _ = create_rule(rule)?
+        let _ = update_rule("r1", rule)?
+        delete_rule("r1")?
+        let _ = validate_rule(rule)?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v2/security_monitoring/rules/r1",
+            r#"POST /api/v2/security_monitoring/rules {"name":"Brute force"}"#,
+            r#"PUT /api/v2/security_monitoring/rules/r1 {"name":"Brute force"}"#,
+            "DELETE /api/v2/security_monitoring/rules/r1",
+            r#"POST /api/v2/security_monitoring/rules/validation {"name":"Brute force"}"#,
+        ], "\n")
+        assert (try create_rule(.Null)) is .Err(.Config { .. })
+        assert (try update_rule("r1", .Null)) is .Err(.Config { .. })
+        assert (try validate_rule(.Null)) is .Err(.Config { .. })
+        assert datadog.testkit.sent() == ""
+    }
+}
+
+test "signals are searched, read and triaged" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let _ = search_signals(datadog.EventSearch { query: "severity:high", from: "now-1d", to: "now", limit: 5 })?
+        let _ = get_signal("s1")?
+        let _ = triage_signals(["s1", "s2"], .State { state: "archived", archive_reason: .Some("false_positive"), archive_comment: .Some("Known scanner") })?
+        let _ = triage_signals(["s1"], .State { state: "open" })?
+        let _ = triage_signals(["s1"], .Assignee("u1"))?
+        assert datadog.testkit.sent() == std.text.join([
+            r#"POST /api/v2/security_monitoring/signals/search {"filter":{"query":"severity:high","from":"now-1d","to":"now"},"page":{"limit":5},"sort":"-timestamp"}"#,
+            "GET /api/v2/security_monitoring/signals/s1",
+            r#"PATCH /api/v2/security_monitoring/signals/bulk/state {"data":[{"id":"s1","type":"signal","attributes":{"state":"archived","archive_reason":"false_positive","archive_comment":"Known scanner"}},{"id":"s2","type":"signal","attributes":{"state":"archived","archive_reason":"false_positive","archive_comment":"Known scanner"}}]}"#,
+            r#"PATCH /api/v2/security_monitoring/signals/bulk/state {"data":[{"id":"s1","type":"signal","attributes":{"state":"open"}}]}"#,
+            r#"PATCH /api/v2/security_monitoring/signals/bulk/assignee {"data":[{"id":"s1","type":"signal","attributes":{"assignee":"u1"}}]}"#,
+        ], "\n")
+    }
+}
+
+test "a triage takes 1 to 500 signals" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        assert (try triage_signals([], .Assignee("u1"))) is .Err(.Config { .. })
+        let ids = ["s$i" for i in 0..501]
+        assert (try triage_signals(ids, .Assignee("u1"))) is .Err(.Config { message }) && message == "between 1 and 500 signal IDs are required"
+        assert datadog.testkit.sent() == ""
+        let _ = ids.pop()?
+        let _ = triage_signals(ids, .Assignee("u1"))?
+        assert datadog.testkit.sent().starts_with("PATCH ")
+    }
+}
+
+test "suppressions are managed" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let attributes = datadog.json.object([("name", datadog.json.text("Scanner"))])
+        let _ = list_suppressions(datadog.Query.single("query", "scanner"))?
+        let _ = get_suppression("x1")?
+        let _ = create_suppression(attributes)?
+        let _ = update_suppression("x1", attributes)?
+        delete_suppression("x1")?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v2/security_monitoring/configuration/suppressions?query=scanner",
+            "GET /api/v2/security_monitoring/configuration/suppressions/x1",
+            r#"POST /api/v2/security_monitoring/configuration/suppressions {"data":{"type":"suppressions","attributes":{"name":"Scanner"}}}"#,
+            r#"PATCH /api/v2/security_monitoring/configuration/suppressions/x1 {"data":{"type":"suppressions","attributes":{"name":"Scanner"}}}"#,
+            "DELETE /api/v2/security_monitoring/configuration/suppressions/x1",
+        ], "\n")
+    }
+}
+
+test "findings are searched and muted" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let mute = datadog.json.object([("is_muted", datadog.json.bool(true)), ("reason", datadog.json.text("FALSE_POSITIVE"))])
+        let _ = search_findings(" ", 25, .None)?
+        let _ = search_findings("@severity:critical", 25, .Some("next"))?
+        let _ = mute_findings(["f1", "f2"], mute)?
+        assert datadog.testkit.sent() == std.text.join([
+            r#"POST /api/v2/security/findings/search {"data":{"attributes":{"filter":"*","page":{"limit":25},"sort":"-@detection_changed_at"}}}"#,
+            r#"POST /api/v2/security/findings/search {"data":{"attributes":{"filter":"@severity:critical","page":{"limit":25,"cursor":"next"},"sort":"-@detection_changed_at"}}}"#,
+            r#"PATCH /api/v2/security/findings/mute {"data":{"type":"mute","attributes":{"mute":{"is_muted":true,"reason":"FALSE_POSITIVE"}},"relationships":{"findings":{"data":[{"id":"f1","type":"findings"},{"id":"f2","type":"findings"}]}}}}"#,
+        ], "\n")
+        assert (try mute_findings([], mute)) is .Err(.Config { message }) && message == "at least one finding ID is required"
+        assert (try mute_findings(["f1"], .Null)) is .Err(.Config { .. })
+        assert datadog.testkit.sent() == ""
+    }
+}
+
+test "WAF custom rules are managed" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let attributes = datadog.json.object([("name", datadog.json.text("Block"))])
+        let _ = list_waf_custom_rules()?
+        let _ = get_waf_custom_rule("w1")?
+        let _ = create_waf_custom_rule(attributes)?
+        let _ = update_waf_custom_rule("w1", attributes)?
+        delete_waf_custom_rule("w1")?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v2/remote_config/products/asm/waf/custom_rules",
+            "GET /api/v2/remote_config/products/asm/waf/custom_rules/w1",
+            r#"POST /api/v2/remote_config/products/asm/waf/custom_rules {"data":{"type":"custom_rule","attributes":{"name":"Block"}}}"#,
+            r#"PUT /api/v2/remote_config/products/asm/waf/custom_rules/w1 {"data":{"type":"custom_rule","attributes":{"name":"Block"}}}"#,
+            "DELETE /api/v2/remote_config/products/asm/waf/custom_rules/w1",
+        ], "\n")
+    }
+}
+
+test "WAF exclusion filters are managed" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let attributes = datadog.json.object([("description", datadog.json.text("Health checks"))])
+        let _ = list_waf_exclusion_filters()?
+        let _ = get_waf_exclusion_filter("e1")?
+        let _ = create_waf_exclusion_filter(attributes)?
+        let _ = update_waf_exclusion_filter("e1", attributes)?
+        delete_waf_exclusion_filter("e1")?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v2/remote_config/products/asm/waf/exclusion_filters",
+            "GET /api/v2/remote_config/products/asm/waf/exclusion_filters/e1",
+            r#"POST /api/v2/remote_config/products/asm/waf/exclusion_filters {"data":{"type":"exclusion_filter","attributes":{"description":"Health checks"}}}"#,
+            r#"PUT /api/v2/remote_config/products/asm/waf/exclusion_filters/e1 {"data":{"type":"exclusion_filter","attributes":{"description":"Health checks"}}}"#,
+            "DELETE /api/v2/remote_config/products/asm/waf/exclusion_filters/e1",
+        ], "\n")
+    }
+}

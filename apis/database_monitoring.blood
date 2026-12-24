@@ -1,0 +1,110 @@
+/// Database Monitoring: query metrics, and samples of activity, explain plans and deadlocks.
+/// <https://docs.datadoghq.com/database_monitoring/guide/build_apps_with_dbm_api/>
+///
+/// Deadlocks come from the same endpoint, as the SQL Server collector's `dbm_type:deadlocks`.
+namespace datadog.database_monitoring
+
+priv const MAX_RESULTS: u32 = 1_000
+
+@derive(Copy, std.Eq, std.Json, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum SampleType { Activity, Plan, Deadlocks }
+
+pub fn SampleType.as_str(sample_type: SampleType) -> str {
+    match sample_type {
+        .Activity => "activity",
+        .Plan => "plan",
+        .Deadlocks => "deadlocks",
+    }
+}
+
+@derive(Copy, std.Eq, std.Json, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum Aggregator { Sum, Avg, Min, Max, Last }
+
+/// The newest samples that match `query`, at most `limit` (1 to 1000), from `from` to `to` in Unix
+/// seconds. It goes to the app host and needs an application key without scopes.
+pub fn search_samples(query: str, sample_type: SampleType, from: i64, to: i64, limit: u32) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    check_limit(limit)?
+    let time = time_range(from, to)?
+    let type_filter = "dbm_type:${sample_type.as_str()}"
+    let filter = if query.trim().is_empty() { type_filter } else { "($query) AND $type_filter" }
+    let body = datadog.json.object([("list", datadog.json.object([
+        ("indexes", datadog.json.list([datadog.json.text("databasequery")])),
+        ("limit", datadog.json.int(limit.to_i64())),
+        ("search", datadog.json.object([("query", datadog.json.text(filter))])),
+        ("sorts", datadog.json.list([datadog.json.object([("time", datadog.json.object([("order", datadog.json.text("desc"))]))])])),
+        ("time", datadog.json.object([("from", datadog.json.int(time.from_ms)), ("to", datadog.json.int(time.to_ms))])),
+    ]))])
+    let samples: std.json.Value = datadog.Client.post_app_search("/api/v1/logs-analytics/list?type=databasequery", body) catch {
+        error => fail explain_forbidden(error)
+    }
+    require_list(samples, ["result", "events"], "DBM sample response is missing result.events")?
+    samples
+}
+
+/// The `limit` (1 to 1000) highest results of a metric query such as
+/// `sum:sqlserver.queries.time{env:prod} by {query_signature}`, over `from` to `to` in Unix seconds.
+pub fn query_metrics(query: str, aggregator: Aggregator, from: i64, to: i64, limit: u32) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    check_limit(limit)?
+    if query.trim().is_empty() { fail datadog.Error.Config { message: "DBM metric query must not be empty" } }
+    let time = time_range(from, to)?
+    let attributes = datadog.json.object([
+        ("from", datadog.json.int(time.from_ms)),
+        ("to", datadog.json.int(time.to_ms)),
+        ("formulas", datadog.json.list([datadog.json.object([
+            ("formula", datadog.json.text("query1")),
+            ("limit", datadog.json.object([("count", datadog.json.int(limit.to_i64())), ("order", datadog.json.text("desc"))])),
+        ])])),
+        ("queries", datadog.json.list([datadog.json.object([
+            ("name", datadog.json.text("query1")),
+            ("data_source", datadog.json.text("metrics")),
+            ("query", datadog.json.text(query)),
+            ("aggregator", datadog.json.tree(aggregator)?),
+        ])])),
+    ])
+    let answer: std.json.Value = datadog.Client.post_search(
+        "/api/v2/query/scalar", datadog.json_api_document("scalar_request", attributes)?,
+    )?
+    require_list(answer, ["data", "attributes", "columns"], "DBM metric response is missing data.attributes.columns")?
+    answer
+}
+
+priv fn explain_forbidden(error: datadog.Error) -> datadog.Error {
+    if error is .Api { status: 403, message } {
+        return .Api {
+            status: 403,
+            message: "$message. DBM sample APIs require an unscoped application key (built_in_features permission) and Database Monitoring access",
+        }
+    }
+    error.clone()
+}
+
+priv fn check_limit(limit: u32) fails { datadog.Error } {
+    if limit < 1 || limit > MAX_RESULTS {
+        fail datadog.Error.Config { message: "DBM result limit must be between 1 and $MAX_RESULTS" }
+    }
+}
+
+@derive(Copy)
+priv struct TimeRange { from_ms: i64, to_ms: i64 }
+
+priv fn time_range(from: i64, to: i64) -> TimeRange fails { datadog.Error } {
+    if from < 0 || to <= from {
+        fail datadog.Error.Config {
+            message: "DBM timestamps must be nonnegative Unix seconds with from_timestamp < to_timestamp",
+        }
+    }
+    if to > std.i64.MAX / 1_000 { fail datadog.Error.Config { message: "DBM timestamp overflows milliseconds" } }
+    TimeRange { from_ms: from * 1_000, to_ms: to * 1_000 }
+}
+
+/// An empty list is an answer; a missing one means that the response is not what was asked for.
+priv fn require_list(answer: std.json.Value, path: [str], message: str) fails { datadog.Error } {
+    if path.len == 0 && answer.is_array() { return }
+    if path.len > 0 && answer.get_view(path[0]) is .Some(child) {
+        require_list(child, path[1..path.len], message)?
+        return
+    }
+    fail datadog.Error.InvalidResponse { message: message.clone() }
+}

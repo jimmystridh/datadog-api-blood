@@ -1,0 +1,63 @@
+/// The event stream: list, post and read, through the v1 endpoints.
+namespace datadog.events
+
+priv const EVENTS: str = "/api/v1/events"
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct ListResponse {
+    pub events: Option<Vec<Event>> = .None,
+    pub status: Option<str> = .None,
+}
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct Event {
+    pub id: Option<i64> = .None,
+    pub id_str: Option<str> = .None,
+    pub title: Option<str> = .None,
+    pub text: Option<str> = .None,
+    pub date_happened: Option<i64> = .None,
+    pub device_name: Option<str> = .None,
+    pub host: Option<str> = .None,
+    pub tags: Option<Vec<str>> = .None,
+    pub priority: Option<str> = .None,
+    pub alert_type: Option<str> = .None,
+    pub source_type_name: Option<str> = .None,
+    pub payload: Option<str> = .None,
+    pub url: Option<str> = .None,
+}
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct CreateRequest {
+    pub title: str,
+    pub text: str,
+    @std.Json(omit_empty: true) pub aggregation_key: Option<str> = .None,
+    @std.Json(omit_empty: true) pub alert_type: Option<str> = .None,
+    @std.Json(omit_empty: true) pub date_happened: Option<i64> = .None,
+    @std.Json(omit_empty: true) pub device_name: Option<str> = .None,
+    @std.Json(omit_empty: true) pub host: Option<str> = .None,
+    @std.Json(omit_empty: true) pub priority: Option<str> = .None,
+    @std.Json(omit_empty: true) pub related_event_id: Option<i64> = .None,
+    @std.Json(omit_empty: true) pub source_type_name: Option<str> = .None,
+    @std.Json(omit_empty: true) pub tags: Option<Vec<str>> = .None,
+}
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct Response {
+    pub event: Option<Event> = .None,
+    pub status: Option<str> = .None,
+}
+
+/// The events from `start` to `end`, in Unix seconds, of one `priority` or from `sources`
+/// (comma-separated) when they are given.
+pub fn list(start: i64, end: i64, priority: Option<str>, sources: Option<str>) -> ListResponse needs { datadog.Client } fails { datadog.Error } {
+    let query = datadog.Query.new()
+    query.push_show("start", start)
+    query.push_show("end", end)
+    query.push_some("priority", priority)
+    query.push_some("sources", sources)
+    datadog.Client.get_with_query(EVENTS, query)?
+}
+
+pub fn post(event: CreateRequest) -> Response needs { datadog.Client } fails { datadog.Error } { datadog.Client.post(EVENTS, event)? }
+
+pub fn get(event_id: i64) -> Response needs { datadog.Client } fails { datadog.Error } { datadog.Client.get("$EVENTS/$event_id")? }

@@ -1,0 +1,65 @@
+/// Case Management: cases, comments, projects, and links between cases.
+namespace datadog.cases
+
+priv const CASES: str = "/api/v2/cases"
+priv const PROJECTS: str = "/api/v2/cases/projects"
+priv const LINKS: str = "/api/v2/cases/link"
+
+/// One change to a case. Datadog has an endpoint for each.
+@derive(std.Eq, std.Show)
+pub enum Change {
+    Title(str),
+    Description(str),
+    Priority(str),
+    Status(str),
+    /// The ID of a user.
+    Assignee(str),
+    Unassign,
+}
+
+pub fn search(query: datadog.Query) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get_with_query(CASES, query)? }
+
+pub fn get(case_id: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(datadog.endpoint(CASES, case_id)?)? }
+
+/// Creates a case, with JSON:API `relationships` such as its project and assignee.
+pub fn create(attributes: std.json.Value, relationships: Option<std.json.Value>) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    let body = datadog.json_api_document("case", attributes)?
+    if relationships is .Some(related) { body = datadog.json.with(body, ["data", "relationships"], related) }
+    datadog.Client.post(CASES, body)?
+}
+
+pub fn update(case_id: str, change: Change) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    let case = datadog.endpoint(CASES, case_id)?
+    let (action, member, value) = match change {
+        .Title(title) => ("title", "title", title.clone()),
+        .Description(text) => ("description", "description", text.clone()),
+        .Priority(priority) => ("priority", "priority", priority.clone()),
+        .Status(status) => ("status", "status", status.clone()),
+        .Assignee(user_id) => ("assign", "assignee_id", user_id.clone()),
+        .Unassign => {
+            let nobody = datadog.json.object([("data", datadog.json.object([("type", datadog.json.text("case"))]))])
+            return datadog.Client.post("$case/unassign", nobody)?
+        },
+    }
+    let attributes = datadog.json.object([(member, datadog.json.text(value))])
+    datadog.Client.post("$case/$action", datadog.json_api_document("case", attributes)?)?
+}
+
+pub fn add_comment(case_id: str, comment: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    let attributes = datadog.json.object([("comment", datadog.json.text(comment))])
+    datadog.Client.post("${datadog.endpoint(CASES, case_id)?}/comment", datadog.json_api_document("case", attributes)?)?
+}
+
+pub fn list_projects() -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(PROJECTS)? }
+
+pub fn get_project(project_id: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(datadog.endpoint(PROJECTS, project_id)?)? }
+
+pub fn create_project(attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.post(PROJECTS, datadog.json_api_document("project", attributes)?)?
+}
+
+pub fn list_links(query: datadog.Query) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get_with_query(LINKS, query)? }
+
+pub fn create_link(attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.post(LINKS, datadog.json_api_document("link", attributes)?)? }
+
+pub fn delete_link(link_id: str) needs { datadog.Client } fails { datadog.Error } { datadog.Client.delete(datadog.endpoint(LINKS, link_id)?)? }

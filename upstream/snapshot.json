@@ -1,0 +1,3620 @@
+{
+  "upstream": {
+    "repository": "https://github.com/jimmystridh/datadog-mcp",
+    "folder": "datadog-api",
+    "commit": "9cc3d8468c01a0253c2549bb82ff86c2014afbff",
+    "uncommitted_changes": true,
+    "version": "0.2.0",
+    "ported_on": "2026-12-24"
+  },
+  "files": {
+    "Cargo.toml": "0f7e982bde23281619bf94ca38ba403d7c3fa03e4475241e40adeb0dc142a967",
+    "README.md": "c1a6df41c908b281063c4c21f47d73de6ae3c6bc671745eef96e08481edb7674",
+    "benches/serialization.rs": "7f64d4831abd23d14164bd4da2af455540b360b6b16fa47485706f98c0c4c1c2",
+    "examples/basic_usage.rs": "78ebace219ebf9ca4afb8370cacc082410d55225036c7e4b006fd7f81f3e76e9",
+    "examples/custom_config.rs": "59c12841ce19fda503572c583cf05c898b162cd9107c80e699a571a9398071d4",
+    "examples/error_handling.rs": "855a6f5c174d15137210da5e9fc0417dd20c663cb02d49f89b7acd3daa149975",
+    "examples/standalone_api.rs": "a8e01247be2f0ac21a72890113dc38b703e77249e18070b852fc9119e9488476",
+    "src/apis/alerting.rs": "6bee907bc59331c387958974aa767405cf144d73866b3da51300c00d1829561f",
+    "src/apis/analytics.rs": "d8a6f062c2765b91268a345adf993bf4986c62e37a64530e139822c4950a5a08",
+    "src/apis/apm.rs": "a03165f802805a99208419f63383d52603871be42e6d85bdb9767c00193e52c6",
+    "src/apis/cases.rs": "c9fe76753ddfaa68fea953f08875db5fd5b1eb4a40c29e23cd34e44b6a5f672f",
+    "src/apis/dashboards.rs": "8c6c348ed004a411adf0719a66613c8bf9898a0985e995b1d20f21b55fd0f6aa",
+    "src/apis/database_monitoring.rs": "48b6570a61eb88253880054ab26956245a7ee3975d4825b5ccf2d64dc9a1f1de",
+    "src/apis/downtimes.rs": "c06ce545b8784b21f9b1c075235c2f8bea5999676caf05d536b705b1e9031fb2",
+    "src/apis/error_tracking.rs": "95ba214e1392724ff17f6a71afc1e4bbab680239c69bc3d02fd252688de70875",
+    "src/apis/events.rs": "bf6bfb1312807cf1b0840065bf08e2fed96f43cf67314ef5402bfb9cf4195423",
+    "src/apis/experiments.rs": "7cde4ef7280080b5fd5646a64e5e0ba34b923f2b5d253c4abdc2296e85c512d3",
+    "src/apis/feature_flags.rs": "5cb9325a3d56cf9bb46e0b4ab5030dd4fc649788dbc601debc9329e48969ab2f",
+    "src/apis/incidents.rs": "cf136b916933e7368bf53d68275cdc7175818be4da2d86ad259c79d7c5d06a8d",
+    "src/apis/infrastructure.rs": "87a1c1ef077ec07e398bddc5477ba63ac272a89d944ace03393838f6270449a0",
+    "src/apis/logs.rs": "0fc4df1712843127e0ad452c8028f0fd6c0ff7008c8f3ee0180659c1100083c4",
+    "src/apis/logs_config.rs": "7f98ca13ae5ead6fb9704e5c46b715ee7a28207fdbc257c2ea8d9034ef298675",
+    "src/apis/metrics.rs": "647586fd565b04d77a931736dff98cf8aa6ee6a508b5b0270db3e9297b9586b2",
+    "src/apis/metrics_config.rs": "951b8c3fdae2f856dda16603b23f15e8979f1a8f205fa5b70f98e2ecc9873d39",
+    "src/apis/mod.rs": "3df0b4d3d1ca091ab2ee08d1a676fd52a33de16741ad9ec49471f0ac497e34fd",
+    "src/apis/monitors.rs": "23a2daa330f74ff4daec499db0d840aac366da432e860abe91e97f81b83b8664",
+    "src/apis/network.rs": "7a9b9cdaaca101acc59c26cfe9e66002237822dd8a3966c3943df4426d3d4303",
+    "src/apis/notebooks.rs": "8257761fae3f062596a1ce7d077118632a2b1f50d34821416c32a2901a78fcd1",
+    "src/apis/observability_pipelines.rs": "3a42fb849909332e31e3827831d3d3c98ff4052f4ccef22c294cb8b2678b1f54",
+    "src/apis/platform.rs": "e6257a0970df4059c888bce7e975e69ee46c58df8be354bdccca423ae8eb011e",
+    "src/apis/reference_tables.rs": "569b74cbaa26daf2700a8af91e1fa17294a049040240b386415741f863e7ff82",
+    "src/apis/request.rs": "8248877ba91c0426b57d466021c8af4612d1a905ca5516facc95eb57602314fc",
+    "src/apis/rum.rs": "e072b4914992d659784461817f6d5dce423653db96cf76ebe9b590ad5328f611",
+    "src/apis/security.rs": "e57c53c0cf002b9f8a743fb1d0f9a1f9cfe5e5eb711ad396a3c31c0bac8f154f",
+    "src/apis/slack.rs": "2470e6ce26051f81a53092122274f8561a2bb8d27d9dd1d5b8bcd92c38de1595",
+    "src/apis/slos.rs": "d21e6363843fcacfc0e9c3b57c92fc438baa31a72ae6026d8d24cf463a389c72",
+    "src/apis/software_delivery.rs": "f33ae7fd774a00c52b12579dfe955825e8bd03ce2a65db51025c4a79deda2dc9",
+    "src/apis/synthetics.rs": "d69948d33892e237e3d0d5b56098cbe927c349c87b5f62e13f6224db85715434",
+    "src/apis/teams.rs": "7f87a57593c1c87975a712e7a9ea15a01e4b9d2e5a5147260a9e74fcf93c6535",
+    "src/apis/traces.rs": "d929bb7239f66eb4af88e8b058f7437e400d9429201bb5b6eebb6609f1f2f415",
+    "src/apis/users.rs": "390fe548eedf83c29ae86a67630b2f2ffdd6eace4e4dde54ca85ee6108fa60ef",
+    "src/apis/workflows.rs": "4793f7d2ad57f1350c95043b352033cc78b0af55a418ec25503b4fbce32dd8e1",
+    "src/client.rs": "ec28040a748349d33e23bd9e4faf5f8fbcb81d5d307f33b5ab4b1fc81171d157",
+    "src/config.rs": "38d49409d9516c145a6ed06fe607567b18aae50718e773ec76cac2dc2dd7d8dc",
+    "src/error.rs": "f82440a7bf3adc8c8e50c7698710a7e50d45bd6479863e56efe65cf984ea33e8",
+    "src/lib.rs": "791cd5a18d17cf49b2a33185033af78d6a5e6c7ec03d202a9e41f56b9c159d6d",
+    "src/models.rs": "6fb7095a4a6c02f756d6b555fd491a6ce54b7dc319b54c361a419dfb26c01acd",
+    "src/pagination.rs": "962c62e5ea36d97ddbb26a9232813169da3def4abcb2e6916b4ca77394370b8f",
+    "src/rate_limit.rs": "4b10214b5c85753869afdef5d830a9fa257da8812afc5ef700766f6e36b795f5",
+    "src/resource_documents.rs": "46a4808c8685900b3f4a638798522b7bbb5dcbecfdefe5c7354fcd9d8812763b",
+    "src/timestamp.rs": "9115c32e242867d8bb316bf2f43443015e6d5135e4d95c9cdf47e6bbf69bac28",
+    "tests/integration_tests.rs": "4b4b0bc32ff855dcd6b52e1b9518dc84f66064fb8e28d7a672aecf9840cb83b5",
+    "tests/mock_api/database_monitoring.rs": "1dc07cf5c2e5e250fc7cd029cea2f12787a80aa7d38dd533b862147444c8f2e0",
+    "tests/mock_api/platform.rs": "bba39722e3034f2b34700b9d43c8b94718b4c7fc32b2d9464dc20d084fc1087e",
+    "tests/mock_api/resilience.rs": "16d9e5df1393299127d2d32ed27882d27eb2e1a395dead588cd17efba78ab240",
+    "tests/mock_api/resources.rs": "0ee55aff3586347e669832c07fdbafbbcb49a0d368daf7bfe7af4f51c299c3a8",
+    "tests/mock_api/slack.rs": "83d8100c2ca577898333c75b72ac4c3462e5d6cff2d8bc92c81c2c7dab4e14e2",
+    "tests/mock_api/telemetry.rs": "1985fd6f616177d6a0b919d2d81c18be92d87f544007108bfd3d29e4fe56a74f",
+    "tests/mock_api_tests.rs": "497316c7ca3b096aeb219db2527558352855f5c17919182f62f98ca33462ee31",
+    "tests/proptest_serialization.rs": "cd50bca3d4cf8565d4237f481146d6b27bcf311fed3509bf817ac3c99116c0ec"
+  },
+  "api": {
+    "src/apis/alerting.rs": {
+      "AlertingApi": {
+        "signature": "pub struct AlertingApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "AlertingApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "AlertingApi::validate_monitor": {
+        "signature": "pub async fn validate_monitor(&self, monitor: &Value) -> Result<Value>",
+        "blood": "datadog.alerting.validate_monitor"
+      },
+      "AlertingApi::search_monitor_groups": {
+        "signature": "pub async fn search_monitor_groups(&self, params: &QueryParams) -> Result<Value>",
+        "blood": "datadog.alerting.search_monitor_groups"
+      },
+      "AlertingApi::search_slos": {
+        "signature": "pub async fn search_slos(&self, params: &QueryParams) -> Result<Value>",
+        "blood": "datadog.alerting.search_slos"
+      }
+    },
+    "src/apis/analytics.rs": {
+      "AnalyticsShape": {
+        "signature": "pub enum AnalyticsShape",
+        "members": [
+          "Scalar",
+          "Timeseries"
+        ],
+        "blood": "datadog.analytics.Shape"
+      },
+      "AnalyticsApi": {
+        "signature": "pub struct AnalyticsApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "AnalyticsApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "AnalyticsApi::run_ddsql": {
+        "signature": "pub async fn run_ddsql( &self, query: &str, from_ms: i64, to_ms: i64, row_limit: Option<u32>, ) -> Result<Value>",
+        "blood": "datadog.analytics.run_ddsql"
+      },
+      "AnalyticsApi::fetch_ddsql": {
+        "signature": "pub async fn fetch_ddsql(&self, query_id: &str) -> Result<Value>",
+        "blood": "datadog.analytics.fetch_ddsql"
+      },
+      "AnalyticsApi::query_product_analytics": {
+        "signature": "pub async fn query_product_analytics( &self, shape: AnalyticsShape, query: &Value, from_ms: i64, to_ms: i64, ) -> Result<Value>",
+        "blood": "datadog.analytics.query_product_analytics"
+      },
+      "AnalyticsApi::search_cost_recommendations": {
+        "signature": "pub async fn search_cost_recommendations( &self, filter: Option<&str>, params: &QueryParams, ) -> Result<Value>",
+        "blood": "datadog.analytics.search_cost_recommendations"
+      }
+    },
+    "src/apis/apm.rs": {
+      "ApmApi": {
+        "signature": "pub struct ApmApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "ApmApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "ApmApi::search_spans": {
+        "signature": "pub async fn search_spans(&self, search: &EventSearch) -> Result<Value>",
+        "blood": "datadog.apm.search_spans"
+      },
+      "ApmApi::aggregate_spans": {
+        "signature": "pub async fn aggregate_spans(&self, aggregation: &EventAggregation) -> Result<Value>",
+        "blood": "datadog.apm.aggregate_spans"
+      },
+      "ApmApi::list_services": {
+        "signature": "pub async fn list_services(&self, environment: &str) -> Result<Value>",
+        "blood": "datadog.apm.list_services"
+      },
+      "ApmApi::list_retention_filters": {
+        "signature": "pub async fn list_retention_filters(&self) -> Result<Value>",
+        "blood": "datadog.apm.list_retention_filters"
+      },
+      "ApmApi::get_retention_filter": {
+        "signature": "pub async fn get_retention_filter(&self, filter_id: &str) -> Result<Value>",
+        "blood": "datadog.apm.get_retention_filter"
+      },
+      "ApmApi::create_retention_filter": {
+        "signature": "pub async fn create_retention_filter(&self, attributes: &Value) -> Result<Value>",
+        "blood": "datadog.apm.create_retention_filter"
+      },
+      "ApmApi::update_retention_filter": {
+        "signature": "pub async fn update_retention_filter( &self, filter_id: &str, attributes: &Value, ) -> Result<Value>",
+        "blood": "datadog.apm.update_retention_filter"
+      },
+      "ApmApi::delete_retention_filter": {
+        "signature": "pub async fn delete_retention_filter(&self, filter_id: &str) -> Result<()>",
+        "blood": "datadog.apm.delete_retention_filter"
+      },
+      "ApmApi::reorder_retention_filters": {
+        "signature": "pub async fn reorder_retention_filters(&self, filter_ids: &[String]) -> Result<Value>",
+        "blood": "datadog.apm.reorder_retention_filters"
+      }
+    },
+    "src/apis/cases.rs": {
+      "CaseUpdate": {
+        "signature": "pub enum CaseUpdate",
+        "members": [
+          "Title(String)",
+          "Description(String)",
+          "Priority(String)",
+          "Status(String)",
+          "Assignee(String)",
+          "Unassign"
+        ],
+        "blood": "datadog.cases.Change"
+      },
+      "CasesApi": {
+        "signature": "pub struct CasesApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "CasesApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "CasesApi::search_cases": {
+        "signature": "pub async fn search_cases(&self, params: &QueryParams) -> Result<Value>",
+        "blood": "datadog.cases.search"
+      },
+      "CasesApi::get_case": {
+        "signature": "pub async fn get_case(&self, case_id: &str) -> Result<Value>",
+        "blood": "datadog.cases.get"
+      },
+      "CasesApi::create_case": {
+        "signature": "pub async fn create_case( &self, attributes: &Value, relationships: Option<&Value>, ) -> Result<Value>",
+        "blood": "datadog.cases.create"
+      },
+      "CasesApi::update_case": {
+        "signature": "pub async fn update_case(&self, case_id: &str, update: &CaseUpdate) -> Result<Value>",
+        "blood": "datadog.cases.update"
+      },
+      "CasesApi::add_comment": {
+        "signature": "pub async fn add_comment(&self, case_id: &str, comment: &str) -> Result<Value>",
+        "blood": "datadog.cases.add_comment"
+      },
+      "CasesApi::list_projects": {
+        "signature": "pub async fn list_projects(&self) -> Result<Value>",
+        "blood": "datadog.cases.list_projects"
+      },
+      "CasesApi::get_project": {
+        "signature": "pub async fn get_project(&self, project_id: &str) -> Result<Value>",
+        "blood": "datadog.cases.get_project"
+      },
+      "CasesApi::create_project": {
+        "signature": "pub async fn create_project(&self, attributes: &Value) -> Result<Value>",
+        "blood": "datadog.cases.create_project"
+      },
+      "CasesApi::list_links": {
+        "signature": "pub async fn list_links(&self, params: &QueryParams) -> Result<Value>",
+        "blood": "datadog.cases.list_links"
+      },
+      "CasesApi::create_link": {
+        "signature": "pub async fn create_link(&self, attributes: &Value) -> Result<Value>",
+        "blood": "datadog.cases.create_link"
+      },
+      "CasesApi::delete_link": {
+        "signature": "pub async fn delete_link(&self, link_id: &str) -> Result<()>",
+        "blood": "datadog.cases.delete_link"
+      }
+    },
+    "src/apis/dashboards.rs": {
+      "DashboardsApi": {
+        "signature": "pub struct DashboardsApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "DashboardsApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "DashboardsApi::list_dashboards": {
+        "signature": "pub async fn list_dashboards(&self) -> Result<DashboardListResponse>",
+        "blood": "datadog.dashboards.list"
+      },
+      "DashboardsApi::get_dashboard": {
+        "signature": "pub async fn get_dashboard(&self, dashboard_id: &str) -> Result<DashboardDocument>",
+        "blood": "datadog.dashboards.get"
+      },
+      "DashboardsApi::create_dashboard": {
+        "signature": "pub async fn create_dashboard( &self, dashboard: &DashboardDocument, ) -> Result<DashboardDocument>",
+        "blood": "datadog.dashboards.create"
+      },
+      "DashboardsApi::update_dashboard": {
+        "signature": "pub async fn update_dashboard( &self, dashboard_id: &str, dashboard: &DashboardDocument, ) -> Result<DashboardDocument>",
+        "blood": "datadog.dashboards.update"
+      },
+      "DashboardsApi::delete_dashboard": {
+        "signature": "pub async fn delete_dashboard(&self, dashboard_id: &str) -> Result<()>",
+        "blood": "datadog.dashboards.delete"
+      }
+    },
+    "src/apis/database_monitoring.rs": {
+      "DatabaseSampleType": {
+        "signature": "pub enum DatabaseSampleType",
+        "members": [
+          "Activity",
+          "Plan",
+          "Deadlocks"
+        ],
+        "blood": "datadog.database_monitoring.SampleType"
+      },
+      "DatabaseSampleType::as_str": {
+        "signature": "pub const fn as_str(self) -> &'static str",
+        "blood": "datadog.database_monitoring.SampleType.as_str"
+      },
+      "QueryAggregator": {
+        "signature": "pub enum QueryAggregator",
+        "members": [
+          "Sum",
+          "Avg",
+          "Min",
+          "Max",
+          "Last"
+        ],
+        "blood": "datadog.database_monitoring.Aggregator"
+      },
+      "DatabaseMonitoringApi": {
+        "signature": "pub struct DatabaseMonitoringApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "DatabaseMonitoringApi::new": {
+        "signature": "pub fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "DatabaseMonitoringApi::search_samples": {
+        "signature": "pub async fn search_samples( &self, query: &str, sample_type: DatabaseSampleType, from_timestamp: i64, to_timestamp: i64, limit: u32, ) -> Result<Value>",
+        "blood": "datadog.database_monitoring.search_samples"
+      },
+      "DatabaseMonitoringApi::query_metrics": {
+        "signature": "pub async fn query_metrics( &self, query: &str, aggregator: QueryAggregator, from_timestamp: i64, to_timestamp: i64, limit: u32, ) -> Result<Value>",
+        "blood": "datadog.database_monitoring.query_metrics"
+      }
+    },
+    "src/apis/downtimes.rs": {
+      "DowntimesApi": {
+        "signature": "pub struct DowntimesApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "DowntimesApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "DowntimesApi::list_downtimes": {
+        "signature": "pub async fn list_downtimes(&self) -> Result<Vec<Downtime>>",
+        "blood": "datadog.downtimes.list"
+      },
+      "DowntimesApi::create_downtime": {
+        "signature": "pub async fn create_downtime(&self, downtime: &DowntimeCreateRequest) -> Result<Downtime>",
+        "blood": "datadog.downtimes.create"
+      },
+      "DowntimesApi::cancel_downtime": {
+        "signature": "pub async fn cancel_downtime(&self, downtime_id: i64) -> Result<()>",
+        "blood": "datadog.downtimes.cancel"
+      }
+    },
+    "src/apis/error_tracking.rs": {
+      "IssueSearch": {
+        "signature": "pub struct IssueSearch",
+        "members": [
+          "query: String",
+          "from_ms: i64",
+          "to_ms: i64",
+          "track: Option<String>",
+          "persona: Option<String>",
+          "order_by: Option<String>"
+        ],
+        "blood": "datadog.error_tracking.Search"
+      },
+      "ErrorTrackingApi": {
+        "signature": "pub struct ErrorTrackingApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "ErrorTrackingApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "ErrorTrackingApi::search_issues": {
+        "signature": "pub async fn search_issues(&self, search: &IssueSearch) -> Result<Value>",
+        "blood": "datadog.error_tracking.search"
+      },
+      "ErrorTrackingApi::get_issue": {
+        "signature": "pub async fn get_issue(&self, issue_id: &str) -> Result<Value>",
+        "blood": "datadog.error_tracking.get"
+      },
+      "ErrorTrackingApi::update_state": {
+        "signature": "pub async fn update_state(&self, issue_id: &str, state: &str) -> Result<Value>",
+        "blood": "datadog.error_tracking.update_state"
+      },
+      "ErrorTrackingApi::update_assignee": {
+        "signature": "pub async fn update_assignee(&self, issue_id: &str, assignee_id: &str) -> Result<Value>",
+        "blood": "datadog.error_tracking.update_assignee"
+      },
+      "ErrorTrackingApi::remove_assignee": {
+        "signature": "pub async fn remove_assignee(&self, issue_id: &str) -> Result<()>",
+        "blood": "datadog.error_tracking.remove_assignee"
+      }
+    },
+    "src/apis/events.rs": {
+      "EventsApi": {
+        "signature": "pub struct EventsApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "EventsApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "EventsApi::list_events": {
+        "signature": "pub async fn list_events( &self, start: i64, end: i64, priority: Option<&str>, sources: Option<&str>, ) -> Result<EventsResponse>",
+        "blood": "datadog.events.list"
+      },
+      "EventsApi::post_event": {
+        "signature": "pub async fn post_event(&self, request: &EventCreateRequest) -> Result<EventResponse>",
+        "blood": "datadog.events.post"
+      },
+      "EventsApi::get_event": {
+        "signature": "pub async fn get_event(&self, event_id: i64) -> Result<EventResponse>",
+        "blood": "datadog.events.get"
+      }
+    },
+    "src/apis/experiments.rs": {
+      "ExperimentsApi": {
+        "signature": "pub struct ExperimentsApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "ExperimentsApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "ExperimentsApi::list_experiments": {
+        "signature": "pub async fn list_experiments(&self, params: &QueryParams) -> Result<Value>",
+        "blood": "datadog.experiments.list"
+      },
+      "ExperimentsApi::get_experiment": {
+        "signature": "pub async fn get_experiment(&self, experiment_id: &str) -> Result<Value>",
+        "blood": "datadog.experiments.get"
+      },
+      "ExperimentsApi::get_results": {
+        "signature": "pub async fn get_results(&self, experiment_id: &str) -> Result<Value>",
+        "blood": "datadog.experiments.get_results"
+      },
+      "ExperimentsApi::get_diagnostics": {
+        "signature": "pub async fn get_diagnostics(&self, experiment_id: &str) -> Result<Value>",
+        "blood": "datadog.experiments.get_diagnostics"
+      },
+      "ExperimentsApi::create_experiment": {
+        "signature": "pub async fn create_experiment(&self, attributes: &Value) -> Result<Value>",
+        "blood": "datadog.experiments.create"
+      },
+      "ExperimentsApi::start": {
+        "signature": "pub async fn start(&self, experiment_id: &str) -> Result<Value>",
+        "blood": "datadog.experiments.start"
+      },
+      "ExperimentsApi::conclude": {
+        "signature": "pub async fn conclude(&self, experiment_id: &str, winning_variant: &str) -> Result<Value>",
+        "blood": "datadog.experiments.conclude"
+      },
+      "ExperimentsApi::cancel": {
+        "signature": "pub async fn cancel(&self, experiment_id: &str, reason: &str) -> Result<Value>",
+        "blood": "datadog.experiments.cancel"
+      }
+    },
+    "src/apis/feature_flags.rs": {
+      "FeatureFlagsApi": {
+        "signature": "pub struct FeatureFlagsApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "FeatureFlagsApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "FeatureFlagsApi::list_flags": {
+        "signature": "pub async fn list_flags(&self, params: &QueryParams) -> Result<Value>",
+        "blood": "datadog.feature_flags.list"
+      },
+      "FeatureFlagsApi::get_flag": {
+        "signature": "pub async fn get_flag(&self, flag_id: &str) -> Result<Value>",
+        "blood": "datadog.feature_flags.get"
+      },
+      "FeatureFlagsApi::create_flag": {
+        "signature": "pub async fn create_flag(&self, attributes: &Value) -> Result<Value>",
+        "blood": "datadog.feature_flags.create"
+      },
+      "FeatureFlagsApi::list_environments": {
+        "signature": "pub async fn list_environments(&self, params: &QueryParams) -> Result<Value>",
+        "blood": "datadog.feature_flags.list_environments"
+      },
+      "FeatureFlagsApi::update_allocations": {
+        "signature": "pub async fn update_allocations( &self, flag_id: &str, environment_id: &str, allocations: &[Value], ) -> Result<Value>",
+        "blood": "datadog.feature_flags.update_allocations"
+      },
+      "FeatureFlagsApi::set_environment_enabled": {
+        "signature": "pub async fn set_environment_enabled( &self, flag_id: &str, environment_id: &str, enabled: bool, ) -> Result<Value>",
+        "blood": "datadog.feature_flags.set_environment_enabled"
+      }
+    },
+    "src/apis/incidents.rs": {
+      "IncidentsApi": {
+        "signature": "pub struct IncidentsApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "IncidentsApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "IncidentsApi::list_incidents": {
+        "signature": "pub async fn list_incidents(&self, page: OffsetPage) -> Result<IncidentsResponse>",
+        "blood": "datadog.incidents.list"
+      }
+    },
+    "src/apis/infrastructure.rs": {
+      "InfrastructureApi": {
+        "signature": "pub struct InfrastructureApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "InfrastructureApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "InfrastructureApi::list_hosts": {
+        "signature": "pub async fn list_hosts(&self) -> Result<HostsResponse>",
+        "blood": "datadog.infrastructure.list_hosts"
+      },
+      "InfrastructureApi::get_tags": {
+        "signature": "pub async fn get_tags(&self, source: Option<&str>) -> Result<TagsResponse>",
+        "blood": "datadog.infrastructure.get_tags"
+      }
+    },
+    "src/apis/logs.rs": {
+      "LogsApi": {
+        "signature": "pub struct LogsApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "LogsApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "LogsApi::search_logs": {
+        "signature": "pub async fn search_logs(&self, request: &LogsSearchRequest) -> Result<LogsSearchResponse>",
+        "blood": "datadog.logs.search"
+      },
+      "LogsApi::aggregate_logs": {
+        "signature": "pub async fn aggregate_logs( &self, aggregation: &EventAggregation, indexes: &[String], ) -> Result<serde_json::Value>",
+        "blood": "datadog.logs.aggregate"
+      }
+    },
+    "src/apis/logs_config.rs": {
+      "LogsConfigApi": {
+        "signature": "pub struct LogsConfigApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "LogsConfigApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "LogsConfigApi::list_pipelines": {
+        "signature": "pub async fn list_pipelines(&self) -> Result<Value>",
+        "blood": "datadog.logs_config.list_pipelines"
+      },
+      "LogsConfigApi::get_pipeline": {
+        "signature": "pub async fn get_pipeline(&self, pipeline_id: &str) -> Result<Value>",
+        "blood": "datadog.logs_config.get_pipeline"
+      },
+      "LogsConfigApi::create_pipeline": {
+        "signature": "pub async fn create_pipeline(&self, pipeline: &Value) -> Result<Value>",
+        "blood": "datadog.logs_config.create_pipeline"
+      },
+      "LogsConfigApi::update_pipeline": {
+        "signature": "pub async fn update_pipeline(&self, pipeline_id: &str, pipeline: &Value) -> Result<Value>",
+        "blood": "datadog.logs_config.update_pipeline"
+      },
+      "LogsConfigApi::delete_pipeline": {
+        "signature": "pub async fn delete_pipeline(&self, pipeline_id: &str) -> Result<()>",
+        "blood": "datadog.logs_config.delete_pipeline"
+      },
+      "LogsConfigApi::move_pipeline": {
+        "signature": "pub async fn move_pipeline(&self, pipeline_id: &str, position: usize) -> Result<Value>",
+        "blood": "datadog.logs_config.move_pipeline"
+      },
+      "LogsConfigApi::list_indexes": {
+        "signature": "pub async fn list_indexes(&self) -> Result<Value>",
+        "blood": "datadog.logs_config.list_indexes"
+      },
+      "LogsConfigApi::get_index": {
+        "signature": "pub async fn get_index(&self, name: &str) -> Result<Value>",
+        "blood": "datadog.logs_config.get_index"
+      },
+      "LogsConfigApi::create_index": {
+        "signature": "pub async fn create_index(&self, index: &Value) -> Result<Value>",
+        "blood": "datadog.logs_config.create_index"
+      },
+      "LogsConfigApi::update_index": {
+        "signature": "pub async fn update_index(&self, name: &str, index: &Value) -> Result<Value>",
+        "blood": "datadog.logs_config.update_index"
+      },
+      "LogsConfigApi::delete_index": {
+        "signature": "pub async fn delete_index(&self, name: &str) -> Result<()>",
+        "blood": "datadog.logs_config.delete_index"
+      },
+      "LogsConfigApi::move_index": {
+        "signature": "pub async fn move_index(&self, name: &str, position: usize) -> Result<Value>",
+        "blood": "datadog.logs_config.move_index"
+      },
+      "LogsConfigApi::list_archives": {
+        "signature": "pub async fn list_archives(&self) -> Result<Value>",
+        "blood": "datadog.logs_config.list_archives"
+      },
+      "LogsConfigApi::get_archive": {
+        "signature": "pub async fn get_archive(&self, archive_id: &str) -> Result<Value>",
+        "blood": "datadog.logs_config.get_archive"
+      },
+      "LogsConfigApi::create_archive": {
+        "signature": "pub async fn create_archive(&self, attributes: &Value) -> Result<Value>",
+        "blood": "datadog.logs_config.create_archive"
+      },
+      "LogsConfigApi::update_archive": {
+        "signature": "pub async fn update_archive(&self, archive_id: &str, attributes: &Value) -> Result<Value>",
+        "blood": "datadog.logs_config.update_archive"
+      },
+      "LogsConfigApi::delete_archive": {
+        "signature": "pub async fn delete_archive(&self, archive_id: &str) -> Result<()>",
+        "blood": "datadog.logs_config.delete_archive"
+      },
+      "LogsConfigApi::move_archive": {
+        "signature": "pub async fn move_archive(&self, archive_id: &str, position: usize) -> Result<Value>",
+        "blood": "datadog.logs_config.move_archive"
+      }
+    },
+    "src/apis/metrics.rs": {
+      "MetricsApi": {
+        "signature": "pub struct MetricsApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "MetricsApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "MetricsApi::query_metrics": {
+        "signature": "pub async fn query_metrics( &self, from: i64, to: i64, query: &str, ) -> Result<TimeseriesFormulaQueryResponse>",
+        "blood": "datadog.metrics.query"
+      },
+      "MetricsApi::list_active_metrics": {
+        "signature": "pub async fn list_active_metrics(&self, from: i64) -> Result<MetricsListResponse>",
+        "blood": "datadog.metrics.list_active"
+      },
+      "MetricsApi::get_metric_metadata": {
+        "signature": "pub async fn get_metric_metadata(&self, metric_name: &str) -> Result<MetricMetadata>",
+        "blood": "datadog.metrics.get_metadata"
+      }
+    },
+    "src/apis/metrics_config.rs": {
+      "MetricsConfigApi": {
+        "signature": "pub struct MetricsConfigApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "MetricsConfigApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "MetricsConfigApi::list_tags": {
+        "signature": "pub async fn list_tags(&self, metric_name: &str, params: &QueryParams) -> Result<Value>",
+        "blood": "datadog.metrics_config.list_tags"
+      },
+      "MetricsConfigApi::get_volumes": {
+        "signature": "pub async fn get_volumes(&self, metric_name: &str, params: &QueryParams) -> Result<Value>",
+        "blood": "datadog.metrics_config.get_volumes"
+      },
+      "MetricsConfigApi::get_tag_cardinalities": {
+        "signature": "pub async fn get_tag_cardinalities(&self, metric_name: &str) -> Result<Value>",
+        "blood": "datadog.metrics_config.get_tag_cardinalities"
+      },
+      "MetricsConfigApi::estimate_output_series": {
+        "signature": "pub async fn estimate_output_series( &self, metric_name: &str, params: &QueryParams, ) -> Result<Value>",
+        "blood": "datadog.metrics_config.estimate_output_series"
+      },
+      "MetricsConfigApi::get_tag_configuration": {
+        "signature": "pub async fn get_tag_configuration(&self, metric_name: &str) -> Result<Value>",
+        "blood": "datadog.metrics_config.get_tag_configuration"
+      },
+      "MetricsConfigApi::create_tag_configuration": {
+        "signature": "pub async fn create_tag_configuration( &self, metric_name: &str, attributes: &Value, ) -> Result<Value>",
+        "blood": "datadog.metrics_config.create_tag_configuration"
+      },
+      "MetricsConfigApi::update_tag_configuration": {
+        "signature": "pub async fn update_tag_configuration( &self, metric_name: &str, attributes: &Value, ) -> Result<Value>",
+        "blood": "datadog.metrics_config.update_tag_configuration"
+      },
+      "MetricsConfigApi::delete_tag_configuration": {
+        "signature": "pub async fn delete_tag_configuration(&self, metric_name: &str) -> Result<()>",
+        "blood": "datadog.metrics_config.delete_tag_configuration"
+      },
+      "MetricsConfigApi::get_derived_metric": {
+        "signature": "pub async fn get_derived_metric(&self, metric_name: &str) -> Result<Value>",
+        "blood": "datadog.metrics_config.get_derived_metric"
+      },
+      "MetricsConfigApi::create_derived_metric": {
+        "signature": "pub async fn create_derived_metric( &self, metric_name: &str, attributes: &Value, ) -> Result<Value>",
+        "blood": "datadog.metrics_config.create_derived_metric"
+      },
+      "MetricsConfigApi::update_derived_metric": {
+        "signature": "pub async fn update_derived_metric( &self, metric_name: &str, attributes: &Value, ) -> Result<Value>",
+        "blood": "datadog.metrics_config.update_derived_metric"
+      },
+      "MetricsConfigApi::delete_derived_metric": {
+        "signature": "pub async fn delete_derived_metric(&self, metric_name: &str) -> Result<()>",
+        "blood": "datadog.metrics_config.delete_derived_metric"
+      }
+    },
+    "src/apis/monitors.rs": {
+      "GetMonitorOptions": {
+        "signature": "pub struct GetMonitorOptions<'a>",
+        "members": [
+          "group_states: Option<&'a str>",
+          "with_downtimes: Option<bool>"
+        ],
+        "blood": "datadog.monitors.Details"
+      },
+      "MonitorsApi": {
+        "signature": "pub struct MonitorsApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "MonitorsApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "MonitorsApi::list_monitors": {
+        "signature": "pub async fn list_monitors(&self) -> Result<Vec<Monitor>>",
+        "blood": "datadog.monitors.list"
+      },
+      "MonitorsApi::list_monitors_with_page_size": {
+        "signature": "pub async fn list_monitors_with_page_size(&self, page_size: i32) -> Result<Vec<Monitor>>",
+        "blood": "datadog.monitors.list_with_page_size"
+      },
+      "MonitorsApi::search_monitors": {
+        "signature": "pub async fn search_monitors( &self, query: &str, page: Option<i64>, per_page: Option<i64>, sort: Option<&str>, ) -> Result<MonitorSearchResponse>",
+        "blood": "datadog.monitors.search"
+      },
+      "MonitorsApi::get_monitor": {
+        "signature": "pub async fn get_monitor(&self, monitor_id: i64) -> Result<Monitor>",
+        "blood": "datadog.monitors.get"
+      },
+      "MonitorsApi::get_monitor_with_options": {
+        "signature": "pub async fn get_monitor_with_options( &self, monitor_id: i64, options: &GetMonitorOptions<'_>, ) -> Result<Monitor>",
+        "blood": "datadog.monitors.get_with_details"
+      },
+      "MonitorsApi::create_monitor": {
+        "signature": "pub async fn create_monitor(&self, monitor: &MonitorCreateRequest) -> Result<Monitor>",
+        "blood": "datadog.monitors.create"
+      },
+      "MonitorsApi::update_monitor": {
+        "signature": "pub async fn update_monitor( &self, monitor_id: i64, update: &MonitorUpdateRequest, ) -> Result<Monitor>",
+        "blood": "datadog.monitors.update"
+      },
+      "MonitorsApi::update_monitor_clearing": {
+        "signature": "pub async fn update_monitor_clearing( &self, monitor_id: i64, update: &MonitorUpdateRequest, clear_options: &[String], ) -> Result<Monitor>",
+        "blood": "datadog.monitors.update_clearing"
+      },
+      "MonitorsApi::resolve_monitor_group": {
+        "signature": "pub async fn resolve_monitor_group( &self, monitor_id: i64, group_name: &str, ) -> Result<Vec<Monitor>>",
+        "blood": "datadog.monitors.resolve_group"
+      },
+      "MonitorsApi::delete_monitor": {
+        "signature": "pub async fn delete_monitor(&self, monitor_id: i64) -> Result<()>",
+        "blood": "datadog.monitors.delete"
+      }
+    },
+    "src/apis/network.rs": {
+      "NetworkAggregate": {
+        "signature": "pub enum NetworkAggregate",
+        "members": [
+          "Connections",
+          "Dns"
+        ],
+        "blood": "datadog.network.Aggregate"
+      },
+      "NetworkApi": {
+        "signature": "pub struct NetworkApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "NetworkApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "NetworkApi::list_devices": {
+        "signature": "pub async fn list_devices(&self, params: &QueryParams) -> Result<Value>",
+        "blood": "datadog.network.list_devices"
+      },
+      "NetworkApi::get_device": {
+        "signature": "pub async fn get_device(&self, device_id: &str) -> Result<Value>",
+        "blood": "datadog.network.get_device"
+      },
+      "NetworkApi::list_interfaces": {
+        "signature": "pub async fn list_interfaces(&self, params: &QueryParams) -> Result<Value>",
+        "blood": "datadog.network.list_interfaces"
+      },
+      "NetworkApi::aggregate": {
+        "signature": "pub async fn aggregate(&self, kind: NetworkAggregate, params: &QueryParams) -> Result<Value>",
+        "blood": "datadog.network.aggregate"
+      }
+    },
+    "src/apis/notebooks.rs": {
+      "NotebooksApi": {
+        "signature": "pub struct NotebooksApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "NotebooksApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "NotebooksApi::list_notebooks": {
+        "signature": "pub async fn list_notebooks(&self) -> Result<NotebooksResponse>",
+        "blood": "datadog.notebooks.list"
+      },
+      "NotebooksApi::search_notebooks": {
+        "signature": "pub async fn search_notebooks(&self, params: &QueryParams) -> Result<Value>",
+        "blood": "datadog.notebooks.search"
+      },
+      "NotebooksApi::get_notebook": {
+        "signature": "pub async fn get_notebook(&self, notebook_id: &str) -> Result<Value>",
+        "blood": "datadog.notebooks.get"
+      },
+      "NotebooksApi::create_notebook": {
+        "signature": "pub async fn create_notebook(&self, attributes: &Value) -> Result<Value>",
+        "blood": "datadog.notebooks.create"
+      },
+      "NotebooksApi::update_notebook": {
+        "signature": "pub async fn update_notebook(&self, notebook_id: &str, attributes: &Value) -> Result<Value>",
+        "blood": "datadog.notebooks.update"
+      },
+      "NotebooksApi::delete_notebook": {
+        "signature": "pub async fn delete_notebook(&self, notebook_id: &str) -> Result<()>",
+        "blood": "datadog.notebooks.delete"
+      }
+    },
+    "src/apis/observability_pipelines.rs": {
+      "ObservabilityPipelinesApi": {
+        "signature": "pub struct ObservabilityPipelinesApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "ObservabilityPipelinesApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "ObservabilityPipelinesApi::list_pipelines": {
+        "signature": "pub async fn list_pipelines(&self, params: &QueryParams) -> Result<Value>",
+        "blood": "datadog.observability_pipelines.list"
+      },
+      "ObservabilityPipelinesApi::get_pipeline": {
+        "signature": "pub async fn get_pipeline(&self, pipeline_id: &str) -> Result<Value>",
+        "blood": "datadog.observability_pipelines.get"
+      },
+      "ObservabilityPipelinesApi::validate_pipeline": {
+        "signature": "pub async fn validate_pipeline(&self, attributes: &Value) -> Result<Value>",
+        "blood": "datadog.observability_pipelines.validate"
+      },
+      "ObservabilityPipelinesApi::create_pipeline": {
+        "signature": "pub async fn create_pipeline(&self, attributes: &Value) -> Result<Value>",
+        "blood": "datadog.observability_pipelines.create"
+      },
+      "ObservabilityPipelinesApi::update_pipeline": {
+        "signature": "pub async fn update_pipeline(&self, pipeline_id: &str, attributes: &Value) -> Result<Value>",
+        "blood": "datadog.observability_pipelines.update"
+      },
+      "ObservabilityPipelinesApi::delete_pipeline": {
+        "signature": "pub async fn delete_pipeline(&self, pipeline_id: &str) -> Result<()>",
+        "blood": "datadog.observability_pipelines.delete"
+      }
+    },
+    "src/apis/platform.rs": {
+      "PlatformApi": {
+        "signature": "pub struct PlatformApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "PlatformApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "PlatformApi::search_events": {
+        "signature": "pub async fn search_events(&self, search: &EventSearch) -> Result<Value>",
+        "blood": "datadog.platform.search_events"
+      },
+      "PlatformApi::get_incident": {
+        "signature": "pub async fn get_incident(&self, incident_id: &str) -> Result<Value>",
+        "blood": "datadog.platform.get_incident"
+      },
+      "PlatformApi::search_incidents": {
+        "signature": "pub async fn search_incidents(&self, params: &QueryParams) -> Result<Value>",
+        "blood": "datadog.platform.search_incidents"
+      },
+      "PlatformApi::search_hosts": {
+        "signature": "pub async fn search_hosts(&self, params: &QueryParams) -> Result<Value>",
+        "blood": "datadog.platform.search_hosts"
+      },
+      "PlatformApi::search_processes": {
+        "signature": "pub async fn search_processes(&self, params: &QueryParams) -> Result<Value>",
+        "blood": "datadog.platform.search_processes"
+      },
+      "PlatformApi::list_catalog_entities": {
+        "signature": "pub async fn list_catalog_entities(&self, params: &QueryParams) -> Result<Value>",
+        "blood": "datadog.platform.list_catalog_entities"
+      },
+      "PlatformApi::search_users": {
+        "signature": "pub async fn search_users(&self, params: &QueryParams) -> Result<Value>",
+        "blood": "datadog.platform.search_users"
+      },
+      "PlatformApi::search_audit_events": {
+        "signature": "pub async fn search_audit_events(&self, search: &EventSearch) -> Result<Value>",
+        "blood": "datadog.platform.search_audit_events"
+      }
+    },
+    "src/apis/reference_tables.rs": {
+      "ReferenceTablesApi": {
+        "signature": "pub struct ReferenceTablesApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "ReferenceTablesApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "ReferenceTablesApi::list_tables": {
+        "signature": "pub async fn list_tables(&self, params: &QueryParams) -> Result<Value>",
+        "blood": "datadog.reference_tables.list"
+      },
+      "ReferenceTablesApi::get_table": {
+        "signature": "pub async fn get_table(&self, table_id: &str) -> Result<Value>",
+        "blood": "datadog.reference_tables.get"
+      },
+      "ReferenceTablesApi::create_table": {
+        "signature": "pub async fn create_table(&self, attributes: &Value) -> Result<Value>",
+        "blood": "datadog.reference_tables.create"
+      },
+      "ReferenceTablesApi::list_rows": {
+        "signature": "pub async fn list_rows(&self, table_id: &str, params: &QueryParams) -> Result<Value>",
+        "blood": "datadog.reference_tables.list_rows"
+      },
+      "ReferenceTablesApi::get_rows": {
+        "signature": "pub async fn get_rows(&self, table_id: &str, row_ids: &[String]) -> Result<Value>",
+        "blood": "datadog.reference_tables.get_rows"
+      },
+      "ReferenceTablesApi::upsert_rows": {
+        "signature": "pub async fn upsert_rows(&self, table_id: &str, rows_to_write: &[Value]) -> Result<Value>",
+        "blood": "datadog.reference_tables.upsert_rows"
+      }
+    },
+    "src/apis/request.rs": {
+      "QueryParams": {
+        "signature": "pub type QueryParams = Vec<(&'static str, String)>",
+        "blood": "datadog.Query"
+      },
+      "EventSearch": {
+        "signature": "pub struct EventSearch",
+        "members": [
+          "query: String",
+          "from: String",
+          "to: String",
+          "limit: u32",
+          "cursor: Option<String>",
+          "newest_first: bool"
+        ],
+        "blood": "datadog.EventSearch"
+      },
+      "EventSearch::new": {
+        "signature": "pub fn new( query: impl Into<String>, from: impl Into<String>, to: impl Into<String>, limit: u32, cursor: Option<String>, newest_first: bool, ) -> Result<Self>",
+        "reason": "a struct literal does this"
+      },
+      "EventAggregation": {
+        "signature": "pub struct EventAggregation",
+        "members": [
+          "query: String",
+          "from: String",
+          "to: String",
+          "compute: Vec<Value>",
+          "group_by: Vec<Value>"
+        ],
+        "blood": "datadog.EventAggregation"
+      },
+      "EventAggregation::new": {
+        "signature": "pub fn new( query: impl Into<String>, from: impl Into<String>, to: impl Into<String>, compute: Vec<Value>, group_by: Vec<Value>, ) -> Result<Self>",
+        "reason": "a struct literal does this"
+      }
+    },
+    "src/apis/rum.rs": {
+      "RumApi": {
+        "signature": "pub struct RumApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "RumApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "RumApi::search_events": {
+        "signature": "pub async fn search_events(&self, search: &EventSearch) -> Result<Value>",
+        "blood": "datadog.rum.search_events"
+      },
+      "RumApi::aggregate_events": {
+        "signature": "pub async fn aggregate_events(&self, aggregation: &EventAggregation) -> Result<Value>",
+        "blood": "datadog.rum.aggregate_events"
+      },
+      "RumApi::list_applications": {
+        "signature": "pub async fn list_applications(&self) -> Result<Value>",
+        "blood": "datadog.rum.list_applications"
+      },
+      "RumApi::search_operations": {
+        "signature": "pub async fn search_operations(&self, params: &QueryParams) -> Result<Value>",
+        "blood": "datadog.rum.search_operations"
+      },
+      "RumApi::create_operation": {
+        "signature": "pub async fn create_operation(&self, attributes: &Value) -> Result<Value>",
+        "blood": "datadog.rum.create_operation"
+      },
+      "RumApi::update_operation": {
+        "signature": "pub async fn update_operation(&self, operation_id: &str, attributes: &Value) -> Result<Value>",
+        "blood": "datadog.rum.update_operation"
+      },
+      "RumApi::delete_operation": {
+        "signature": "pub async fn delete_operation(&self, operation_id: &str) -> Result<()>",
+        "blood": "datadog.rum.delete_operation"
+      },
+      "RumApi::list_metrics": {
+        "signature": "pub async fn list_metrics(&self) -> Result<Value>",
+        "blood": "datadog.rum.list_metrics"
+      },
+      "RumApi::get_metric": {
+        "signature": "pub async fn get_metric(&self, metric_id: &str) -> Result<Value>",
+        "blood": "datadog.rum.get_metric"
+      },
+      "RumApi::create_metric": {
+        "signature": "pub async fn create_metric(&self, metric_id: &str, attributes: &Value) -> Result<Value>",
+        "blood": "datadog.rum.create_metric"
+      },
+      "RumApi::update_metric": {
+        "signature": "pub async fn update_metric(&self, metric_id: &str, attributes: &Value) -> Result<Value>",
+        "blood": "datadog.rum.update_metric"
+      },
+      "RumApi::delete_metric": {
+        "signature": "pub async fn delete_metric(&self, metric_id: &str) -> Result<()>",
+        "blood": "datadog.rum.delete_metric"
+      },
+      "RumApi::list_retention_filters": {
+        "signature": "pub async fn list_retention_filters(&self, application_id: &str) -> Result<Value>",
+        "blood": "datadog.rum.list_retention_filters"
+      },
+      "RumApi::create_retention_filter": {
+        "signature": "pub async fn create_retention_filter( &self, application_id: &str, attributes: &Value, ) -> Result<Value>",
+        "blood": "datadog.rum.create_retention_filter"
+      },
+      "RumApi::update_retention_filter": {
+        "signature": "pub async fn update_retention_filter( &self, application_id: &str, filter_id: &str, attributes: &Value, ) -> Result<Value>",
+        "blood": "datadog.rum.update_retention_filter"
+      },
+      "RumApi::delete_retention_filter": {
+        "signature": "pub async fn delete_retention_filter( &self, application_id: &str, filter_id: &str, ) -> Result<()>",
+        "blood": "datadog.rum.delete_retention_filter"
+      },
+      "RumApi::reorder_retention_filters": {
+        "signature": "pub async fn reorder_retention_filters( &self, application_id: &str, filter_ids: &[String], ) -> Result<Value>",
+        "blood": "datadog.rum.reorder_retention_filters"
+      }
+    },
+    "src/apis/security.rs": {
+      "SignalTriage": {
+        "signature": "pub enum SignalTriage",
+        "members": [
+          "State {",
+          "Assignee(String)"
+        ],
+        "blood": "datadog.security.Triage"
+      },
+      "SecurityApi": {
+        "signature": "pub struct SecurityApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "SecurityApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "SecurityApi::list_security_rules": {
+        "signature": "pub async fn list_security_rules(&self) -> Result<SecurityRulesResponse>",
+        "blood": "datadog.security.list_rules"
+      },
+      "SecurityApi::get_rule": {
+        "signature": "pub async fn get_rule(&self, rule_id: &str) -> Result<Value>",
+        "blood": "datadog.security.get_rule"
+      },
+      "SecurityApi::create_rule": {
+        "signature": "pub async fn create_rule(&self, rule: &Value) -> Result<Value>",
+        "blood": "datadog.security.create_rule"
+      },
+      "SecurityApi::update_rule": {
+        "signature": "pub async fn update_rule(&self, rule_id: &str, rule: &Value) -> Result<Value>",
+        "blood": "datadog.security.update_rule"
+      },
+      "SecurityApi::delete_rule": {
+        "signature": "pub async fn delete_rule(&self, rule_id: &str) -> Result<()>",
+        "blood": "datadog.security.delete_rule"
+      },
+      "SecurityApi::validate_rule": {
+        "signature": "pub async fn validate_rule(&self, rule: &Value) -> Result<Value>",
+        "blood": "datadog.security.validate_rule"
+      },
+      "SecurityApi::search_signals": {
+        "signature": "pub async fn search_signals(&self, search: &EventSearch) -> Result<Value>",
+        "blood": "datadog.security.search_signals"
+      },
+      "SecurityApi::get_signal": {
+        "signature": "pub async fn get_signal(&self, signal_id: &str) -> Result<Value>",
+        "blood": "datadog.security.get_signal"
+      },
+      "SecurityApi::triage_signals": {
+        "signature": "pub async fn triage_signals( &self, signal_ids: &[String], triage: &SignalTriage, ) -> Result<Value>",
+        "blood": "datadog.security.triage_signals"
+      },
+      "SecurityApi::list_suppressions": {
+        "signature": "pub async fn list_suppressions(&self, params: &QueryParams) -> Result<Value>",
+        "blood": "datadog.security.list_suppressions"
+      },
+      "SecurityApi::get_suppression": {
+        "signature": "pub async fn get_suppression(&self, suppression_id: &str) -> Result<Value>",
+        "blood": "datadog.security.get_suppression"
+      },
+      "SecurityApi::create_suppression": {
+        "signature": "pub async fn create_suppression(&self, attributes: &Value) -> Result<Value>",
+        "blood": "datadog.security.create_suppression"
+      },
+      "SecurityApi::update_suppression": {
+        "signature": "pub async fn update_suppression( &self, suppression_id: &str, attributes: &Value, ) -> Result<Value>",
+        "blood": "datadog.security.update_suppression"
+      },
+      "SecurityApi::delete_suppression": {
+        "signature": "pub async fn delete_suppression(&self, suppression_id: &str) -> Result<()>",
+        "blood": "datadog.security.delete_suppression"
+      },
+      "SecurityApi::search_findings": {
+        "signature": "pub async fn search_findings( &self, filter: &str, limit: u32, cursor: Option<&str>, ) -> Result<Value>",
+        "blood": "datadog.security.search_findings"
+      },
+      "SecurityApi::mute_findings": {
+        "signature": "pub async fn mute_findings(&self, finding_ids: &[String], mute: &Value) -> Result<Value>",
+        "blood": "datadog.security.mute_findings"
+      },
+      "SecurityApi::list_waf_custom_rules": {
+        "signature": "pub async fn list_waf_custom_rules(&self) -> Result<Value>",
+        "blood": "datadog.security.list_waf_custom_rules"
+      },
+      "SecurityApi::get_waf_custom_rule": {
+        "signature": "pub async fn get_waf_custom_rule(&self, rule_id: &str) -> Result<Value>",
+        "blood": "datadog.security.get_waf_custom_rule"
+      },
+      "SecurityApi::create_waf_custom_rule": {
+        "signature": "pub async fn create_waf_custom_rule(&self, attributes: &Value) -> Result<Value>",
+        "blood": "datadog.security.create_waf_custom_rule"
+      },
+      "SecurityApi::update_waf_custom_rule": {
+        "signature": "pub async fn update_waf_custom_rule(&self, rule_id: &str, attributes: &Value) -> Result<Value>",
+        "blood": "datadog.security.update_waf_custom_rule"
+      },
+      "SecurityApi::delete_waf_custom_rule": {
+        "signature": "pub async fn delete_waf_custom_rule(&self, rule_id: &str) -> Result<()>",
+        "blood": "datadog.security.delete_waf_custom_rule"
+      },
+      "SecurityApi::list_waf_exclusion_filters": {
+        "signature": "pub async fn list_waf_exclusion_filters(&self) -> Result<Value>",
+        "blood": "datadog.security.list_waf_exclusion_filters"
+      },
+      "SecurityApi::get_waf_exclusion_filter": {
+        "signature": "pub async fn get_waf_exclusion_filter(&self, filter_id: &str) -> Result<Value>",
+        "blood": "datadog.security.get_waf_exclusion_filter"
+      },
+      "SecurityApi::create_waf_exclusion_filter": {
+        "signature": "pub async fn create_waf_exclusion_filter(&self, attributes: &Value) -> Result<Value>",
+        "blood": "datadog.security.create_waf_exclusion_filter"
+      },
+      "SecurityApi::update_waf_exclusion_filter": {
+        "signature": "pub async fn update_waf_exclusion_filter( &self, filter_id: &str, attributes: &Value, ) -> Result<Value>",
+        "blood": "datadog.security.update_waf_exclusion_filter"
+      },
+      "SecurityApi::delete_waf_exclusion_filter": {
+        "signature": "pub async fn delete_waf_exclusion_filter(&self, filter_id: &str) -> Result<()>",
+        "blood": "datadog.security.delete_waf_exclusion_filter"
+      }
+    },
+    "src/apis/slack.rs": {
+      "SlackApi": {
+        "signature": "pub struct SlackApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "SlackApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "SlackApi::list_channels": {
+        "signature": "pub async fn list_channels(&self, account_name: &str) -> Result<Vec<SlackIntegrationChannel>>",
+        "blood": "datadog.slack.list_channels"
+      },
+      "SlackApi::get_channel": {
+        "signature": "pub async fn get_channel( &self, account_name: &str, channel_name: &str, ) -> Result<SlackIntegrationChannel>",
+        "blood": "datadog.slack.get_channel"
+      },
+      "SlackApi::create_channel": {
+        "signature": "pub async fn create_channel( &self, account_name: &str, channel: &SlackIntegrationChannel, ) -> Result<SlackIntegrationChannel>",
+        "blood": "datadog.slack.create_channel"
+      },
+      "SlackApi::update_channel": {
+        "signature": "pub async fn update_channel( &self, account_name: &str, channel_name: &str, channel: &SlackIntegrationChannel, ) -> Result<SlackIntegrationChannel>",
+        "blood": "datadog.slack.update_channel"
+      },
+      "SlackApi::delete_channel": {
+        "signature": "pub async fn delete_channel(&self, account_name: &str, channel_name: &str) -> Result<()>",
+        "blood": "datadog.slack.delete_channel"
+      }
+    },
+    "src/apis/slos.rs": {
+      "SLOsApi": {
+        "signature": "pub struct SLOsApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "SLOsApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "SLOsApi::list_slos": {
+        "signature": "pub async fn list_slos(&self) -> Result<SLOsResponse>",
+        "blood": "datadog.slos.list"
+      }
+    },
+    "src/apis/software_delivery.rs": {
+      "CiEventKind": {
+        "signature": "pub enum CiEventKind",
+        "members": [
+          "Pipelines",
+          "Tests"
+        ],
+        "blood": "datadog.software_delivery.CiEvents"
+      },
+      "CoverageScope": {
+        "signature": "pub enum CoverageScope",
+        "members": [
+          "Branch(String)",
+          "Commit(String)",
+          "PullRequest(i64)"
+        ],
+        "blood": "datadog.software_delivery.CoverageScope"
+      },
+      "SoftwareDeliveryApi": {
+        "signature": "pub struct SoftwareDeliveryApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "SoftwareDeliveryApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "SoftwareDeliveryApi::search_ci_events": {
+        "signature": "pub async fn search_ci_events(&self, kind: CiEventKind, search: &EventSearch) -> Result<Value>",
+        "blood": "datadog.software_delivery.search_ci_events"
+      },
+      "SoftwareDeliveryApi::aggregate_ci_events": {
+        "signature": "pub async fn aggregate_ci_events( &self, kind: CiEventKind, aggregation: &EventAggregation, ) -> Result<Value>",
+        "blood": "datadog.software_delivery.aggregate_ci_events"
+      },
+      "SoftwareDeliveryApi::search_flaky_tests": {
+        "signature": "pub async fn search_flaky_tests( &self, query: &str, limit: u32, cursor: Option<&str>, include_history: bool, ) -> Result<Value>",
+        "blood": "datadog.software_delivery.search_flaky_tests"
+      },
+      "SoftwareDeliveryApi::update_flaky_tests": {
+        "signature": "pub async fn update_flaky_tests(&self, tests: &[Value]) -> Result<Value>",
+        "blood": "datadog.software_delivery.update_flaky_tests"
+      },
+      "SoftwareDeliveryApi::search_dora_deployments": {
+        "signature": "pub async fn search_dora_deployments(&self, filter: &Value) -> Result<Value>",
+        "blood": "datadog.software_delivery.search_dora_deployments"
+      },
+      "SoftwareDeliveryApi::get_coverage_summary": {
+        "signature": "pub async fn get_coverage_summary( &self, repository_url: &str, scope: &CoverageScope, ) -> Result<Value>",
+        "blood": "datadog.software_delivery.get_coverage_summary"
+      },
+      "SoftwareDeliveryApi::get_coverage_files": {
+        "signature": "pub async fn get_coverage_files(&self, attributes: &Value) -> Result<Value>",
+        "blood": "datadog.software_delivery.get_coverage_files"
+      },
+      "SoftwareDeliveryApi::get_test_optimization_settings": {
+        "signature": "pub async fn get_test_optimization_settings( &self, repository_id: &str, service_name: &str, environment: Option<&str>, ) -> Result<Value>",
+        "blood": "datadog.software_delivery.get_test_optimization_settings"
+      },
+      "SoftwareDeliveryApi::get_flaky_tests_policies": {
+        "signature": "pub async fn get_flaky_tests_policies(&self, repository_id: &str) -> Result<Value>",
+        "blood": "datadog.software_delivery.get_flaky_tests_policies"
+      },
+      "SoftwareDeliveryApi::list_deployment_gates": {
+        "signature": "pub async fn list_deployment_gates(&self, params: &QueryParams) -> Result<Value>",
+        "blood": "datadog.software_delivery.list_deployment_gates"
+      },
+      "SoftwareDeliveryApi::get_deployment_gate": {
+        "signature": "pub async fn get_deployment_gate(&self, gate_id: &str) -> Result<Value>",
+        "blood": "datadog.software_delivery.get_deployment_gate"
+      },
+      "SoftwareDeliveryApi::list_deployment_gate_evaluations": {
+        "signature": "pub async fn list_deployment_gate_evaluations(&self, params: &QueryParams) -> Result<Value>",
+        "blood": "datadog.software_delivery.list_deployment_gate_evaluations"
+      }
+    },
+    "src/apis/synthetics.rs": {
+      "SyntheticsApi": {
+        "signature": "pub struct SyntheticsApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "SyntheticsApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "SyntheticsApi::list_tests": {
+        "signature": "pub async fn list_tests(&self) -> Result<SyntheticsTestsResponse>",
+        "blood": "datadog.synthetics.list"
+      },
+      "SyntheticsApi::get_test": {
+        "signature": "pub async fn get_test(&self, public_id: &str) -> Result<SyntheticsTestDocument>",
+        "blood": "datadog.synthetics.get"
+      },
+      "SyntheticsApi::list_locations": {
+        "signature": "pub async fn list_locations(&self) -> Result<SyntheticsLocationsResponse>",
+        "blood": "datadog.synthetics.list_locations"
+      },
+      "SyntheticsApi::create_test": {
+        "signature": "pub async fn create_test( &self, request: &SyntheticsTestCreateRequest, ) -> Result<SyntheticsTestResponse>",
+        "blood": "datadog.synthetics.create"
+      },
+      "SyntheticsApi::update_test": {
+        "signature": "pub async fn update_test( &self, public_id: &str, request: &SyntheticsTestDocument, ) -> Result<SyntheticsTestDocument>",
+        "blood": "datadog.synthetics.update"
+      },
+      "SyntheticsApi::trigger_tests": {
+        "signature": "pub async fn trigger_tests(&self, test_ids: Vec<String>) -> Result<SyntheticsTriggerResponse>",
+        "blood": "datadog.synthetics.trigger"
+      },
+      "SyntheticsApi::delete_tests": {
+        "signature": "pub async fn delete_tests( &self, request: &SyntheticsDeleteTestsRequest, ) -> Result<SyntheticsDeleteTestsResponse>",
+        "blood": "datadog.synthetics.delete"
+      }
+    },
+    "src/apis/teams.rs": {
+      "TeamsApi": {
+        "signature": "pub struct TeamsApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "TeamsApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "TeamsApi::list_teams": {
+        "signature": "pub async fn list_teams(&self, page: NumberedPage) -> Result<TeamsResponse>",
+        "blood": "datadog.teams.list"
+      }
+    },
+    "src/apis/traces.rs": {
+      "TracesApi": {
+        "signature": "pub struct TracesApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "TracesApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "TracesApi::search_spans": {
+        "signature": "pub async fn search_spans(&self, request: &SpansSearchRequest) -> Result<SpansSearchResponse>",
+        "blood": "datadog.traces.search_spans"
+      },
+      "TracesApi::list_services": {
+        "signature": "pub async fn list_services(&self, environment: &str) -> Result<ServiceListResponse>",
+        "blood": "datadog.traces.list_services"
+      },
+      "TracesApi::get_service_dependencies": {
+        "signature": "pub async fn get_service_dependencies( &self, environment: &str, primary_tag: Option<&str>, start: Option<i64>, end: Option<i64>, ) -> Result<ApmServiceDependenciesResponse>",
+        "blood": "datadog.traces.get_service_dependencies"
+      }
+    },
+    "src/apis/users.rs": {
+      "UsersApi": {
+        "signature": "pub struct UsersApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "UsersApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "UsersApi::list_users": {
+        "signature": "pub async fn list_users(&self, page: NumberedPage) -> Result<UsersV2Response>",
+        "blood": "datadog.users.list"
+      }
+    },
+    "src/apis/workflows.rs": {
+      "WorkflowsApi": {
+        "signature": "pub struct WorkflowsApi",
+        "members": [
+          "client: DatadogClient"
+        ],
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "WorkflowsApi::new": {
+        "signature": "pub const fn new(client: DatadogClient) -> Self",
+        "reason": "no object to construct: the module's functions declare `needs { datadog.Client }`"
+      },
+      "WorkflowsApi::list_workflows": {
+        "signature": "pub async fn list_workflows(&self, params: &QueryParams) -> Result<Value>",
+        "blood": "datadog.workflows.list"
+      },
+      "WorkflowsApi::get_workflow": {
+        "signature": "pub async fn get_workflow(&self, workflow_id: &str) -> Result<Value>",
+        "blood": "datadog.workflows.get"
+      },
+      "WorkflowsApi::create_workflow": {
+        "signature": "pub async fn create_workflow(&self, attributes: &Value) -> Result<Value>",
+        "blood": "datadog.workflows.create"
+      },
+      "WorkflowsApi::update_workflow": {
+        "signature": "pub async fn update_workflow(&self, workflow_id: &str, attributes: &Value) -> Result<Value>",
+        "blood": "datadog.workflows.update"
+      },
+      "WorkflowsApi::delete_workflow": {
+        "signature": "pub async fn delete_workflow(&self, workflow_id: &str) -> Result<()>",
+        "blood": "datadog.workflows.delete"
+      },
+      "WorkflowsApi::execute_workflow": {
+        "signature": "pub async fn execute_workflow(&self, workflow_id: &str, payload: &Value) -> Result<Value>",
+        "blood": "datadog.workflows.execute"
+      },
+      "WorkflowsApi::list_instances": {
+        "signature": "pub async fn list_instances(&self, workflow_id: &str, params: &QueryParams) -> Result<Value>",
+        "blood": "datadog.workflows.list_instances"
+      },
+      "WorkflowsApi::get_instance": {
+        "signature": "pub async fn get_instance(&self, workflow_id: &str, instance_id: &str) -> Result<Value>",
+        "blood": "datadog.workflows.get_instance"
+      },
+      "WorkflowsApi::cancel_instance": {
+        "signature": "pub async fn cancel_instance(&self, workflow_id: &str, instance_id: &str) -> Result<Value>",
+        "blood": "datadog.workflows.cancel_instance"
+      }
+    },
+    "src/client.rs": {
+      "DatadogClient": {
+        "signature": "pub struct DatadogClient",
+        "members": [
+          "client: Client",
+          "config: DatadogConfig",
+          "rate_limiter: RateLimiter"
+        ],
+        "blood": "datadog.Client"
+      },
+      "DatadogClient::new": {
+        "signature": "pub fn new(config: DatadogConfig) -> Result<Self>",
+        "blood": "datadog.Client.Live"
+      },
+      "DatadogClient::with_rate_limit": {
+        "signature": "pub fn with_rate_limit( config: DatadogConfig, rate_limit_config: RateLimitConfig, ) -> Result<Self>",
+        "blood": "datadog.Client.Live"
+      },
+      "DatadogClient::config": {
+        "signature": "pub fn config(&self) -> &DatadogConfig",
+        "blood": "datadog.Client.config"
+      },
+      "DatadogClient::validate_keys": {
+        "signature": "pub async fn validate_keys(&self) -> Result<serde_json::Value>",
+        "blood": "datadog.Client.validate_keys"
+      },
+      "DatadogClient::get": {
+        "signature": "pub async fn get<T: DeserializeOwned>(&self, endpoint: &str) -> Result<T>",
+        "blood": "datadog.Client.get"
+      },
+      "DatadogClient::get_with_query": {
+        "signature": "pub async fn get_with_query<T: DeserializeOwned, Q: serde::Serialize>( &self, endpoint: &str, query: &Q, ) -> Result<T>",
+        "blood": "datadog.Client.get_with_query"
+      },
+      "DatadogClient::post": {
+        "signature": "pub async fn post<T: DeserializeOwned, B: serde::Serialize>( &self, endpoint: &str, body: &B, ) -> Result<T>",
+        "blood": "datadog.Client.post"
+      },
+      "DatadogClient::post_search": {
+        "signature": "pub async fn post_search<T: DeserializeOwned, B: serde::Serialize>( &self, endpoint: &str, body: &B, ) -> Result<T>",
+        "blood": "datadog.Client.post_search"
+      },
+      "DatadogClient::post_search_with_query": {
+        "signature": "pub async fn post_search_with_query< T: DeserializeOwned, Q: serde::Serialize, B: serde::Serialize, >( &self, endpoint: &str, query: &Q, body: &B, ) -> Result<T>",
+        "blood": "datadog.Client.post_search_with_query"
+      },
+      "DatadogClient::put": {
+        "signature": "pub async fn put<T: DeserializeOwned, B: serde::Serialize>( &self, endpoint: &str, body: &B, ) -> Result<T>",
+        "blood": "datadog.Client.put"
+      },
+      "DatadogClient::patch": {
+        "signature": "pub async fn patch<T: DeserializeOwned, B: serde::Serialize>( &self, endpoint: &str, body: &B, ) -> Result<T>",
+        "blood": "datadog.Client.patch"
+      },
+      "DatadogClient::delete": {
+        "signature": "pub async fn delete(&self, endpoint: &str) -> Result<()>",
+        "blood": "datadog.Client.delete"
+      },
+      "DatadogClient::delete_with_response": {
+        "signature": "pub async fn delete_with_response<T: DeserializeOwned>(&self, endpoint: &str) -> Result<T>",
+        "blood": "datadog.Client.delete_with_response"
+      },
+      "DatadogClient::rate_limiter": {
+        "signature": "pub fn rate_limiter(&self) -> &RateLimiter",
+        "blood": "datadog.RateLimiter"
+      },
+      "DatadogClient::get_cached": {
+        "signature": "pub async fn get_cached<T: DeserializeOwned>( &self, endpoint: &str, cache_info: Option<&CacheInfo>, ) -> Result<Option<CachedResponse<T>>>",
+        "blood": "datadog.Client.get_cached"
+      },
+      "CacheInfo": {
+        "signature": "pub struct CacheInfo",
+        "members": [
+          "etag: Option<String>",
+          "last_modified: Option<String>"
+        ],
+        "blood": "datadog.CacheInfo"
+      },
+      "CacheInfo::has_validators": {
+        "signature": "pub fn has_validators(&self) -> bool",
+        "blood": "datadog.CacheInfo.has_validators"
+      },
+      "CachedResponse": {
+        "signature": "pub struct CachedResponse<T>",
+        "members": [
+          "data: T",
+          "cache_info: CacheInfo"
+        ],
+        "blood": "datadog.CachedResponse"
+      }
+    },
+    "src/config.rs": {
+      "RetryConfig": {
+        "signature": "pub struct RetryConfig",
+        "members": [
+          "max_retries: u32",
+          "initial_backoff_ms: u64",
+          "max_backoff_ms: u64",
+          "backoff_multiplier: f64"
+        ],
+        "blood": "datadog.RetryConfig"
+      },
+      "HttpConfig": {
+        "signature": "pub struct HttpConfig",
+        "members": [
+          "timeout_secs: u64",
+          "pool_max_idle_per_host: usize",
+          "pool_idle_timeout_secs: u64",
+          "tcp_keepalive_secs: Option<u64>",
+          "total_timeout_secs: u64",
+          "max_response_bytes: usize"
+        ],
+        "blood": "datadog.HttpConfig"
+      },
+      "DatadogConfig": {
+        "signature": "pub struct DatadogConfig",
+        "members": [
+          "api_key: SecretString",
+          "app_key: SecretString",
+          "site: String",
+          "retry_config: RetryConfig",
+          "http_config: HttpConfig",
+          "unstable_operations: Vec<String>",
+          "base_url_override: Option<String>"
+        ],
+        "blood": "datadog.Config"
+      },
+      "SUPPORTED_SITES": {
+        "signature": "pub const SUPPORTED_SITES: &[&str] = &[ \"datadoghq.com\", \"us3.datadoghq.com\", \"us5.datadoghq.com\", \"datadoghq.eu\", \"ap1.datadoghq.com\", \"ap2.datadoghq.com\", \"uk1.datadoghq.com\", \"ddog-gov.com\", \"us2.ddog-gov.com\", ]",
+        "blood": "datadog.SUPPORTED_SITES"
+      },
+      "DatadogConfig::new": {
+        "signature": "pub fn new(api_key: String, application_key: String) -> Self",
+        "blood": "datadog.Config.new"
+      },
+      "DatadogConfig::with_site": {
+        "signature": "pub fn with_site(mut self, site: String) -> Self",
+        "blood": "datadog.Config.with_site"
+      },
+      "DatadogConfig::with_base_url": {
+        "signature": "pub fn with_base_url(mut self, base_url: String) -> Self",
+        "blood": "datadog.Config.with_base_url"
+      },
+      "DatadogConfig::base_url": {
+        "signature": "pub fn base_url(&self) -> String",
+        "blood": "datadog.Config.base_url"
+      },
+      "DatadogConfig::app_base_url": {
+        "signature": "pub fn app_base_url(&self) -> String",
+        "blood": "datadog.Config.app_base_url"
+      },
+      "DatadogConfig::validate_site": {
+        "signature": "pub fn validate_site(&self) -> crate::Result<()>",
+        "blood": "datadog.Config.validate_site"
+      },
+      "DatadogConfig::from_env": {
+        "signature": "pub fn from_env() -> crate::Result<Self>",
+        "blood": "datadog.Config.from_env"
+      },
+      "DatadogConfig::from_env_or_file": {
+        "signature": "pub fn from_env_or_file() -> crate::Result<Self>",
+        "blood": "datadog.Config.from_env_or_file"
+      },
+      "DatadogConfig::from_env_or_credentials_file": {
+        "signature": "pub fn from_env_or_credentials_file() -> crate::Result<Self>",
+        "blood": "datadog.Config.from_env_or_credentials_file"
+      },
+      "DatadogConfig::from_keyring": {
+        "signature": "pub fn from_keyring() -> crate::Result<Self>",
+        "blood": "datadog.Config.from_keyring"
+      },
+      "DatadogConfig::store_in_keyring": {
+        "signature": "pub fn store_in_keyring(&self) -> crate::Result<()>",
+        "blood": "datadog.Config.store_in_keyring"
+      },
+      "SecretString": {
+        "signature": "pub struct SecretString(String)",
+        "reason": "`std.Redacted<str>` does this"
+      },
+      "SecretString::new": {
+        "signature": "pub fn new(value: impl Into<String>) -> Self",
+        "reason": "`std.Redacted.new` does this"
+      },
+      "SecretString::expose": {
+        "signature": "pub fn expose(&self) -> &str",
+        "reason": "`std.Redacted.expose` does this"
+      }
+    },
+    "src/error.rs": {
+      "Error": {
+        "signature": "pub enum Error",
+        "members": [
+          "HttpError(#[from] reqwest::Error)",
+          "JsonError(#[from] serde_json::Error)",
+          "ApiError { status: u16, message: String }",
+          "ConfigError(String)",
+          "IoError(#[from] std::io::Error)",
+          "InvalidResponse(String)",
+          "RequestDeadlineExceeded(u64)",
+          "ResponseTooLarge { size: usize, limit: usize }"
+        ],
+        "blood": "datadog.Error"
+      },
+      "Error::is_client_error": {
+        "signature": "pub fn is_client_error(&self) -> bool",
+        "blood": "datadog.Error.is_client_error"
+      },
+      "Error::is_server_error": {
+        "signature": "pub fn is_server_error(&self) -> bool",
+        "blood": "datadog.Error.is_server_error"
+      },
+      "Error::is_not_found": {
+        "signature": "pub fn is_not_found(&self) -> bool",
+        "blood": "datadog.Error.is_not_found"
+      },
+      "Error::is_unauthorized": {
+        "signature": "pub fn is_unauthorized(&self) -> bool",
+        "blood": "datadog.Error.is_unauthorized"
+      },
+      "Error::is_forbidden": {
+        "signature": "pub fn is_forbidden(&self) -> bool",
+        "blood": "datadog.Error.is_forbidden"
+      },
+      "Error::is_rate_limited": {
+        "signature": "pub fn is_rate_limited(&self) -> bool",
+        "blood": "datadog.Error.is_rate_limited"
+      },
+      "Error::status_code": {
+        "signature": "pub fn status_code(&self) -> Option<u16>",
+        "blood": "datadog.Error.status_code"
+      },
+      "Error::is_retryable": {
+        "signature": "pub fn is_retryable(&self) -> bool",
+        "blood": "datadog.Error.is_retryable"
+      },
+      "Result": {
+        "signature": "pub type Result<T> = std::result::Result<T, Error>",
+        "reason": "functions declare `fails { datadog.Error }`"
+      }
+    },
+    "src/models.rs": {
+      "Tags": {
+        "signature": "pub type Tags = Vec<String>",
+        "reason": "`Vec<str>`"
+      },
+      "JsonValue": {
+        "signature": "pub type JsonValue = serde_json::Value",
+        "reason": "`std.json.Value`"
+      },
+      "Widget": {
+        "signature": "pub struct Widget",
+        "members": [
+          "definition: WidgetDefinition",
+          "layout: Option<WidgetLayout>",
+          "id: Option<i64>"
+        ],
+        "blood": "datadog.widgets.Widget"
+      },
+      "WidgetLayout": {
+        "signature": "pub struct WidgetLayout",
+        "members": [
+          "x: i64",
+          "y: i64",
+          "width: i64",
+          "height: i64"
+        ],
+        "blood": "datadog.widgets.Layout"
+      },
+      "WidgetDefinition": {
+        "signature": "pub enum WidgetDefinition",
+        "members": [
+          "Timeseries(TimeseriesDefinition)",
+          "QueryValue(QueryValueDefinition)",
+          "Toplist(ToplistDefinition)",
+          "QueryTable(QueryTableDefinition)",
+          "Heatmap(HeatmapDefinition)",
+          "Note(NoteDefinition)",
+          "Group(GroupDefinition)",
+          "Unknown"
+        ],
+        "blood": "datadog.widgets.Definition"
+      },
+      "TimeseriesDefinition": {
+        "signature": "pub struct TimeseriesDefinition",
+        "members": [
+          "requests: Vec<TimeseriesRequest>",
+          "title: Option<String>",
+          "show_legend: Option<bool>",
+          "legend_size: Option<String>"
+        ],
+        "blood": "datadog.widgets.Timeseries"
+      },
+      "TimeseriesRequest": {
+        "signature": "pub struct TimeseriesRequest",
+        "members": [
+          "q: Option<String>",
+          "queries: Option<Vec<JsonValue>>",
+          "formulas: Option<Vec<JsonValue>>",
+          "display_type: Option<String>",
+          "style: Option<JsonValue>"
+        ],
+        "blood": "datadog.widgets.TimeseriesRequest"
+      },
+      "QueryValueDefinition": {
+        "signature": "pub struct QueryValueDefinition",
+        "members": [
+          "requests: Vec<QueryValueRequest>",
+          "title: Option<String>",
+          "precision: Option<i32>",
+          "autoscale: Option<bool>"
+        ],
+        "blood": "datadog.widgets.QueryValue"
+      },
+      "QueryValueRequest": {
+        "signature": "pub struct QueryValueRequest",
+        "members": [
+          "q: Option<String>",
+          "queries: Option<Vec<JsonValue>>",
+          "formulas: Option<Vec<JsonValue>>",
+          "aggregator: Option<String>"
+        ],
+        "blood": "datadog.widgets.QueryValueRequest"
+      },
+      "ToplistDefinition": {
+        "signature": "pub struct ToplistDefinition",
+        "members": [
+          "requests: Vec<ToplistRequest>",
+          "title: Option<String>"
+        ],
+        "blood": "datadog.widgets.Toplist"
+      },
+      "ToplistRequest": {
+        "signature": "pub struct ToplistRequest",
+        "members": [
+          "q: Option<String>",
+          "queries: Option<Vec<JsonValue>>",
+          "formulas: Option<Vec<JsonValue>>"
+        ],
+        "blood": "datadog.widgets.QueryRequest"
+      },
+      "QueryTableDefinition": {
+        "signature": "pub struct QueryTableDefinition",
+        "members": [
+          "requests: Vec<QueryTableRequest>",
+          "title: Option<String>"
+        ],
+        "blood": "datadog.widgets.QueryTable"
+      },
+      "QueryTableRequest": {
+        "signature": "pub struct QueryTableRequest",
+        "members": [
+          "q: Option<String>",
+          "queries: Option<Vec<JsonValue>>",
+          "formulas: Option<Vec<JsonValue>>"
+        ],
+        "blood": "datadog.widgets.QueryRequest"
+      },
+      "HeatmapDefinition": {
+        "signature": "pub struct HeatmapDefinition",
+        "members": [
+          "requests: Vec<HeatmapRequest>",
+          "title: Option<String>"
+        ],
+        "blood": "datadog.widgets.Heatmap"
+      },
+      "HeatmapRequest": {
+        "signature": "pub struct HeatmapRequest",
+        "members": [
+          "q: Option<String>",
+          "style: Option<JsonValue>"
+        ],
+        "blood": "datadog.widgets.HeatmapRequest"
+      },
+      "NoteDefinition": {
+        "signature": "pub struct NoteDefinition",
+        "members": [
+          "content: String",
+          "background_color: Option<String>",
+          "font_size: Option<String>",
+          "text_align: Option<String>",
+          "show_tick: Option<bool>",
+          "tick_pos: Option<String>",
+          "tick_edge: Option<String>"
+        ],
+        "blood": "datadog.widgets.Note"
+      },
+      "GroupDefinition": {
+        "signature": "pub struct GroupDefinition",
+        "members": [
+          "layout_type: String",
+          "widgets: Vec<Widget>",
+          "title: Option<String>"
+        ],
+        "blood": "datadog.widgets.Group"
+      },
+      "MetricsQueryResponse": {
+        "signature": "pub struct MetricsQueryResponse",
+        "members": [
+          "series: Option<Vec<MetricSeries>>",
+          "status: Option<String>"
+        ],
+        "blood": "datadog.metrics.V1QueryResponse"
+      },
+      "TimeseriesFormulaQueryResponse": {
+        "signature": "pub struct TimeseriesFormulaQueryResponse",
+        "members": [
+          "data: Option<TimeseriesFormulaResponseData>",
+          "errors: Option<String>"
+        ],
+        "blood": "datadog.metrics.QueryResponse"
+      },
+      "TimeseriesFormulaResponseData": {
+        "signature": "pub struct TimeseriesFormulaResponseData",
+        "members": [
+          "attributes: TimeseriesFormulaResponseAttributes",
+          "resource_type: String"
+        ],
+        "blood": "datadog.metrics.ResponseData"
+      },
+      "TimeseriesFormulaResponseAttributes": {
+        "signature": "pub struct TimeseriesFormulaResponseAttributes",
+        "members": [
+          "series: Vec<TimeseriesFormulaResponseSeries>",
+          "times: Vec<i64>",
+          "values: Vec<Vec<Option<f64>>>"
+        ],
+        "blood": "datadog.metrics.ResponseAttributes"
+      },
+      "TimeseriesFormulaResponseSeries": {
+        "signature": "pub struct TimeseriesFormulaResponseSeries",
+        "members": [
+          "group_tags: Vec<String>",
+          "query_index: Option<i32>",
+          "unit: Option<Vec<Option<MetricUnit>>>"
+        ],
+        "blood": "datadog.metrics.ResponseSeries"
+      },
+      "MetricSeries": {
+        "signature": "pub struct MetricSeries",
+        "members": [
+          "metric: Option<String>",
+          "pointlist: Option<Vec<Vec<serde_json::Value>>>",
+          "scope: Option<String>",
+          "display_name: Option<String>",
+          "unit: Option<Vec<Option<MetricUnit>>>"
+        ],
+        "blood": "datadog.metrics.V1Series"
+      },
+      "MetricUnit": {
+        "signature": "pub struct MetricUnit",
+        "members": [
+          "family: Option<String>",
+          "name: Option<String>",
+          "plural: Option<String>",
+          "scale_factor: Option<f64>",
+          "short_name: Option<String>"
+        ],
+        "blood": "datadog.metrics.Unit"
+      },
+      "MetricsListResponse": {
+        "signature": "pub struct MetricsListResponse",
+        "members": [
+          "metrics: Option<Vec<String>>"
+        ],
+        "blood": "datadog.metrics.ListResponse"
+      },
+      "MetricMetadata": {
+        "signature": "pub struct MetricMetadata",
+        "members": [
+          "description: Option<String>",
+          "short_name: Option<String>",
+          "metric_type: Option<String>",
+          "unit: Option<String>",
+          "per_unit: Option<String>",
+          "statsd_interval: Option<i64>"
+        ],
+        "blood": "datadog.metrics.Metadata"
+      },
+      "Monitor": {
+        "signature": "pub struct Monitor",
+        "members": [
+          "id: Option<i64>",
+          "name: Option<String>",
+          "monitor_type: Option<String>",
+          "query: Option<String>",
+          "message: Option<String>",
+          "tags: Option<Tags>",
+          "options: Option<MonitorOptions>",
+          "overall_state: Option<String>",
+          "overall_state_modified: Option<String>",
+          "state: Option<MonitorState>",
+          "matching_downtimes: Option<Vec<JsonValue>>",
+          "created: Option<String>",
+          "modified: Option<String>",
+          "creator: Option<Creator>",
+          "additional_properties: HashMap<String, JsonValue>"
+        ],
+        "blood": "datadog.monitors.Monitor"
+      },
+      "MonitorOptions": {
+        "signature": "pub struct MonitorOptions",
+        "members": [
+          "thresholds: Option<MonitorThresholds>",
+          "notify_no_data: Option<bool>",
+          "no_data_timeframe: Option<i64>",
+          "timeout_h: Option<i64>",
+          "group_retention_duration: Option<String>",
+          "on_missing_data: Option<String>",
+          "evaluation_delay: Option<i64>",
+          "renotify_interval: Option<i64>",
+          "renotify_occurrences: Option<i64>",
+          "renotify_statuses: Option<Vec<String>>",
+          "escalation_message: Option<String>",
+          "include_tags: Option<bool>",
+          "require_full_window: Option<bool>",
+          "new_group_delay: Option<i64>",
+          "new_host_delay: Option<i64>",
+          "notify_audit: Option<bool>",
+          "notify_by: Option<Vec<String>>",
+          "notification_preset_name: Option<String>",
+          "locked: Option<bool>",
+          "silenced: Option<HashMap<String, Option<i64>>>",
+          "additional_properties: HashMap<String, JsonValue>"
+        ],
+        "blood": "datadog.monitors.Options"
+      },
+      "MonitorThresholds": {
+        "signature": "pub struct MonitorThresholds",
+        "members": [
+          "critical: Option<f64>",
+          "warning: Option<f64>",
+          "ok: Option<f64>",
+          "critical_recovery: Option<f64>",
+          "warning_recovery: Option<f64>",
+          "additional_properties: HashMap<String, JsonValue>"
+        ],
+        "blood": "datadog.monitors.Thresholds"
+      },
+      "MonitorState": {
+        "signature": "pub struct MonitorState",
+        "members": [
+          "groups: Option<HashMap<String, MonitorStateGroup>>",
+          "additional_properties: HashMap<String, JsonValue>"
+        ],
+        "blood": "datadog.monitors.State"
+      },
+      "MonitorStateGroup": {
+        "signature": "pub struct MonitorStateGroup",
+        "members": [
+          "name: Option<String>",
+          "status: Option<String>",
+          "last_triggered_ts: Option<i64>",
+          "last_notified_ts: Option<i64>",
+          "last_nodata_ts: Option<i64>",
+          "last_resolved_ts: Option<i64>",
+          "additional_properties: HashMap<String, JsonValue>"
+        ],
+        "blood": "datadog.monitors.StateGroup"
+      },
+      "Creator": {
+        "signature": "pub struct Creator",
+        "members": [
+          "email: Option<String>",
+          "handle: Option<String>",
+          "name: Option<String>"
+        ],
+        "blood": "datadog.Creator"
+      },
+      "MonitorCreateRequest": {
+        "signature": "pub struct MonitorCreateRequest",
+        "members": [
+          "name: String",
+          "monitor_type: String",
+          "query: String",
+          "message: Option<String>",
+          "tags: Option<Tags>",
+          "options: Option<MonitorOptions>"
+        ],
+        "blood": "datadog.monitors.CreateRequest"
+      },
+      "MonitorUpdateRequest": {
+        "signature": "pub struct MonitorUpdateRequest",
+        "members": [
+          "name: Option<String>",
+          "query: Option<String>",
+          "message: Option<String>",
+          "tags: Option<Tags>",
+          "options: Option<MonitorOptions>"
+        ],
+        "blood": "datadog.monitors.UpdateRequest"
+      },
+      "MonitorSearchResponse": {
+        "signature": "pub struct MonitorSearchResponse",
+        "members": [
+          "counts: Option<MonitorSearchCounts>",
+          "metadata: Option<MonitorSearchMetadata>",
+          "monitors: Option<Vec<MonitorSearchResult>>"
+        ],
+        "blood": "datadog.monitors.SearchResponse"
+      },
+      "MonitorSearchCounts": {
+        "signature": "pub struct MonitorSearchCounts",
+        "members": [
+          "muted: Option<Vec<MonitorSearchFacet>>",
+          "status: Option<Vec<MonitorSearchFacet>>",
+          "tags: Option<Vec<MonitorSearchFacet>>",
+          "types: Option<Vec<MonitorSearchFacet>>"
+        ],
+        "blood": "datadog.monitors.SearchCounts"
+      },
+      "MonitorSearchFacet": {
+        "signature": "pub struct MonitorSearchFacet",
+        "members": [
+          "count: Option<i64>",
+          "name: Option<JsonValue>"
+        ],
+        "blood": "datadog.monitors.SearchFacet"
+      },
+      "MonitorSearchMetadata": {
+        "signature": "pub struct MonitorSearchMetadata",
+        "members": [
+          "page: Option<i64>",
+          "page_count: Option<i64>",
+          "per_page: Option<i64>",
+          "total_count: Option<i64>"
+        ],
+        "blood": "datadog.monitors.SearchMetadata"
+      },
+      "MonitorSearchResult": {
+        "signature": "pub struct MonitorSearchResult",
+        "members": [
+          "classification: Option<String>",
+          "creator: Option<Creator>",
+          "id: Option<i64>",
+          "last_triggered_ts: Option<i64>",
+          "metrics: Option<Vec<String>>",
+          "name: Option<String>",
+          "notifications: Option<Vec<MonitorSearchNotification>>",
+          "org_id: Option<i64>",
+          "quality_issues: Option<Vec<String>>",
+          "query: Option<String>",
+          "scopes: Option<Vec<String>>",
+          "status: Option<String>",
+          "tags: Option<Vec<String>>",
+          "monitor_type: Option<String>"
+        ],
+        "blood": "datadog.monitors.SearchResult"
+      },
+      "MonitorSearchNotification": {
+        "signature": "pub struct MonitorSearchNotification",
+        "members": [
+          "handle: Option<String>",
+          "name: Option<String>"
+        ],
+        "blood": "datadog.monitors.SearchNotification"
+      },
+      "SlackIntegrationChannel": {
+        "signature": "pub struct SlackIntegrationChannel",
+        "members": [
+          "display: Option<SlackIntegrationChannelDisplay>",
+          "name: Option<String>",
+          "additional_properties: HashMap<String, JsonValue>"
+        ],
+        "blood": "datadog.slack.Channel"
+      },
+      "SlackIntegrationChannelDisplay": {
+        "signature": "pub struct SlackIntegrationChannelDisplay",
+        "members": [
+          "message: Option<bool>",
+          "mute_buttons: Option<bool>",
+          "notified: Option<bool>",
+          "snapshot: Option<bool>",
+          "tags: Option<bool>",
+          "additional_properties: HashMap<String, JsonValue>"
+        ],
+        "blood": "datadog.slack.Display"
+      },
+      "DashboardListResponse": {
+        "signature": "pub struct DashboardListResponse",
+        "members": [
+          "dashboards: Option<Vec<DashboardSummary>>"
+        ],
+        "blood": "datadog.dashboards.ListResponse"
+      },
+      "DashboardSummary": {
+        "signature": "pub struct DashboardSummary",
+        "members": [
+          "id: Option<String>",
+          "title: Option<String>",
+          "description: Option<String>",
+          "author_handle: Option<String>",
+          "created_at: Option<String>",
+          "modified_at: Option<String>",
+          "url: Option<String>",
+          "layout_type: Option<String>"
+        ],
+        "blood": "datadog.dashboards.Summary"
+      },
+      "Dashboard": {
+        "signature": "pub struct Dashboard",
+        "members": [
+          "id: Option<String>",
+          "title: Option<String>",
+          "description: Option<String>",
+          "widgets: Option<Vec<Widget>>",
+          "layout_type: Option<String>",
+          "is_read_only: Option<bool>",
+          "notify_list: Option<Vec<String>>",
+          "template_variables: Option<Vec<TemplateVariable>>"
+        ],
+        "blood": "datadog.dashboards.Dashboard"
+      },
+      "TemplateVariable": {
+        "signature": "pub struct TemplateVariable",
+        "members": [
+          "name: String",
+          "prefix: Option<String>",
+          "default: Option<String>",
+          "defaults: Option<Vec<String>>",
+          "available_values: Option<Vec<String>>"
+        ],
+        "blood": "datadog.dashboards.TemplateVariable"
+      },
+      "LogsSearchRequest": {
+        "signature": "pub struct LogsSearchRequest",
+        "members": [
+          "filter: LogsFilter",
+          "page: Option<LogsPage>",
+          "sort: Option<String>"
+        ],
+        "blood": "datadog.logs.SearchRequest"
+      },
+      "LogsFilter": {
+        "signature": "pub struct LogsFilter",
+        "members": [
+          "query: String",
+          "from: String",
+          "to: String"
+        ],
+        "blood": "datadog.logs.Filter"
+      },
+      "LogsPage": {
+        "signature": "pub struct LogsPage",
+        "members": [
+          "limit: Option<i32>",
+          "cursor: Option<String>"
+        ],
+        "blood": "datadog.logs.Page"
+      },
+      "LogsSearchResponse": {
+        "signature": "pub struct LogsSearchResponse",
+        "members": [
+          "data: Option<Vec<LogEntry>>",
+          "meta: Option<LogsMeta>"
+        ],
+        "blood": "datadog.logs.SearchResponse"
+      },
+      "LogEntry": {
+        "signature": "pub struct LogEntry",
+        "members": [
+          "id: Option<String>",
+          "attributes: Option<JsonValue>"
+        ],
+        "blood": "datadog.logs.Entry"
+      },
+      "LogsMeta": {
+        "signature": "pub struct LogsMeta",
+        "members": [
+          "page: Option<LogsPageInfo>"
+        ],
+        "blood": "datadog.logs.Meta"
+      },
+      "LogsPageInfo": {
+        "signature": "pub struct LogsPageInfo",
+        "members": [
+          "after: Option<String>"
+        ],
+        "blood": "datadog.logs.PageInfo"
+      },
+      "EventsResponse": {
+        "signature": "pub struct EventsResponse",
+        "members": [
+          "events: Option<Vec<Event>>",
+          "status: Option<String>"
+        ],
+        "blood": "datadog.events.ListResponse"
+      },
+      "Event": {
+        "signature": "pub struct Event",
+        "members": [
+          "id: Option<i64>",
+          "id_str: Option<String>",
+          "title: Option<String>",
+          "text: Option<String>",
+          "date_happened: Option<i64>",
+          "device_name: Option<String>",
+          "host: Option<String>",
+          "tags: Option<Tags>",
+          "priority: Option<String>",
+          "alert_type: Option<String>",
+          "source_type_name: Option<String>",
+          "payload: Option<String>",
+          "url: Option<String>"
+        ],
+        "blood": "datadog.events.Event"
+      },
+      "EventCreateRequest": {
+        "signature": "pub struct EventCreateRequest",
+        "members": [
+          "title: String",
+          "text: String",
+          "aggregation_key: Option<String>",
+          "alert_type: Option<String>",
+          "date_happened: Option<i64>",
+          "device_name: Option<String>",
+          "host: Option<String>",
+          "priority: Option<String>",
+          "related_event_id: Option<i64>",
+          "source_type_name: Option<String>",
+          "tags: Option<Tags>"
+        ],
+        "blood": "datadog.events.CreateRequest"
+      },
+      "EventResponse": {
+        "signature": "pub struct EventResponse",
+        "members": [
+          "event: Option<Event>",
+          "status: Option<String>"
+        ],
+        "blood": "datadog.events.Response"
+      },
+      "HostsResponse": {
+        "signature": "pub struct HostsResponse",
+        "members": [
+          "host_list: Option<Vec<Host>>",
+          "total_matching: Option<i64>",
+          "total_returned: Option<i64>"
+        ],
+        "blood": "datadog.infrastructure.HostsResponse"
+      },
+      "Host": {
+        "signature": "pub struct Host",
+        "members": [
+          "id: Option<i64>",
+          "name: Option<String>",
+          "up: Option<bool>",
+          "last_reported_time: Option<i64>",
+          "tags_by_source: Option<HashMap<String, Tags>>",
+          "meta: Option<HostMeta>"
+        ],
+        "blood": "datadog.infrastructure.Host"
+      },
+      "HostMeta": {
+        "signature": "pub struct HostMeta",
+        "members": [
+          "agent_version: Option<String>",
+          "cpu_cores: Option<i64>",
+          "platform: Option<String>"
+        ],
+        "blood": "datadog.infrastructure.HostMeta"
+      },
+      "TagsResponse": {
+        "signature": "pub struct TagsResponse",
+        "members": [
+          "tags: Option<HashMap<String, Tags>>"
+        ],
+        "blood": "datadog.infrastructure.TagsResponse"
+      },
+      "Downtime": {
+        "signature": "pub struct Downtime",
+        "members": [
+          "id: Option<i64>",
+          "scope: Option<Tags>",
+          "start: Option<i64>",
+          "end: Option<i64>",
+          "message: Option<String>",
+          "active: Option<bool>",
+          "canceled: Option<i64>"
+        ],
+        "blood": "datadog.downtimes.Downtime"
+      },
+      "DowntimeCreateRequest": {
+        "signature": "pub struct DowntimeCreateRequest",
+        "members": [
+          "scope: Tags",
+          "start: Option<i64>",
+          "end: Option<i64>",
+          "message: Option<String>"
+        ],
+        "blood": "datadog.downtimes.CreateRequest"
+      },
+      "SyntheticsTestsResponse": {
+        "signature": "pub struct SyntheticsTestsResponse",
+        "members": [
+          "tests: Option<Vec<SyntheticsTest>>"
+        ],
+        "blood": "datadog.synthetics.ListResponse"
+      },
+      "SyntheticsTest": {
+        "signature": "pub struct SyntheticsTest",
+        "members": [
+          "public_id: Option<String>",
+          "name: Option<String>",
+          "test_type: Option<String>",
+          "status: Option<String>",
+          "tags: Option<Tags>"
+        ],
+        "blood": "datadog.synthetics.Summary"
+      },
+      "SyntheticsLocation": {
+        "signature": "pub struct SyntheticsLocation",
+        "members": [
+          "id: String",
+          "name: String",
+          "is_private: Option<bool>",
+          "region: Option<SyntheticsRegion>"
+        ],
+        "blood": "datadog.synthetics.Location"
+      },
+      "SyntheticsRegion": {
+        "signature": "pub struct SyntheticsRegion",
+        "members": [
+          "name: String"
+        ],
+        "blood": "datadog.synthetics.Region"
+      },
+      "SyntheticsLocationsResponse": {
+        "signature": "pub struct SyntheticsLocationsResponse",
+        "members": [
+          "locations: Vec<SyntheticsLocation>"
+        ],
+        "blood": "datadog.synthetics.LocationsResponse"
+      },
+      "SyntheticsTestRequest": {
+        "signature": "pub struct SyntheticsTestRequest",
+        "members": [
+          "method: String",
+          "url: String",
+          "timeout: Option<f64>",
+          "headers: Option<std::collections::HashMap<String, String>>",
+          "body: Option<String>"
+        ],
+        "blood": "datadog.synthetics.Request"
+      },
+      "SyntheticsAssertionType": {
+        "signature": "pub enum SyntheticsAssertionType",
+        "members": [
+          "StatusCode",
+          "ResponseTime",
+          "Body",
+          "Header"
+        ],
+        "blood": "datadog.synthetics.AssertionType"
+      },
+      "SyntheticsAssertionOperator": {
+        "signature": "pub enum SyntheticsAssertionOperator",
+        "members": [
+          "Is",
+          "IsNot",
+          "LessThan",
+          "GreaterThan",
+          "Contains",
+          "DoesNotContain"
+        ],
+        "blood": "datadog.synthetics.AssertionOperator"
+      },
+      "SyntheticsAssertion": {
+        "signature": "pub struct SyntheticsAssertion",
+        "members": [
+          "assertion_type: SyntheticsAssertionType",
+          "operator: SyntheticsAssertionOperator",
+          "target: serde_json::Value"
+        ],
+        "blood": "datadog.synthetics.Assertion"
+      },
+      "SyntheticsTestConfig": {
+        "signature": "pub struct SyntheticsTestConfig",
+        "members": [
+          "request: SyntheticsTestRequest",
+          "assertions: Vec<SyntheticsAssertion>"
+        ],
+        "blood": "datadog.synthetics.TestConfig"
+      },
+      "SyntheticsTestOptions": {
+        "signature": "pub struct SyntheticsTestOptions",
+        "members": [
+          "tick_every: i32",
+          "min_failure_duration: Option<i32>",
+          "min_location_failed: Option<i32>",
+          "retry: Option<SyntheticsRetry>"
+        ],
+        "blood": "datadog.synthetics.Options"
+      },
+      "SyntheticsRetry": {
+        "signature": "pub struct SyntheticsRetry",
+        "members": [
+          "count: i32",
+          "interval: i32"
+        ],
+        "blood": "datadog.synthetics.Retry"
+      },
+      "SyntheticsTestType": {
+        "signature": "pub enum SyntheticsTestType",
+        "members": [
+          "Api",
+          "Browser"
+        ],
+        "blood": "datadog.synthetics.Kind"
+      },
+      "SyntheticsTestSubtype": {
+        "signature": "pub enum SyntheticsTestSubtype",
+        "members": [
+          "Http",
+          "Ssl",
+          "Tcp",
+          "Dns",
+          "Multi",
+          "Grpc"
+        ],
+        "blood": "datadog.synthetics.Subtype"
+      },
+      "SyntheticsTestCreateRequest": {
+        "signature": "pub struct SyntheticsTestCreateRequest",
+        "members": [
+          "name: String",
+          "test_type: SyntheticsTestType",
+          "subtype: SyntheticsTestSubtype",
+          "config: SyntheticsTestConfig",
+          "options: SyntheticsTestOptions",
+          "locations: Vec<String>",
+          "message: Option<String>",
+          "tags: Option<Vec<String>>",
+          "status: Option<String>"
+        ],
+        "blood": "datadog.synthetics.CreateRequest"
+      },
+      "SyntheticsTestResponse": {
+        "signature": "pub struct SyntheticsTestResponse",
+        "members": [
+          "public_id: String",
+          "name: String",
+          "test_type: SyntheticsTestType",
+          "subtype: SyntheticsTestSubtype",
+          "config: SyntheticsTestConfig",
+          "options: SyntheticsTestOptions",
+          "locations: Vec<String>",
+          "message: Option<String>",
+          "tags: Option<Vec<String>>",
+          "status: String"
+        ],
+        "blood": "datadog.synthetics.Created"
+      },
+      "SyntheticsTriggerRequest": {
+        "signature": "pub struct SyntheticsTriggerRequest",
+        "members": [
+          "tests: Vec<SyntheticsTriggerTest>"
+        ],
+        "reason": "`datadog.synthetics.trigger` takes the IDs"
+      },
+      "SyntheticsTriggerTest": {
+        "signature": "pub struct SyntheticsTriggerTest",
+        "members": [
+          "public_id: String"
+        ],
+        "reason": "`datadog.synthetics.trigger` takes the IDs"
+      },
+      "SyntheticsTriggerResponse": {
+        "signature": "pub struct SyntheticsTriggerResponse",
+        "members": [
+          "triggered_check_ids: Vec<String>",
+          "results: Vec<SyntheticsTriggerResult>"
+        ],
+        "blood": "datadog.synthetics.TriggerResponse"
+      },
+      "SyntheticsTriggerResult": {
+        "signature": "pub struct SyntheticsTriggerResult",
+        "members": [
+          "public_id: String",
+          "result_id: String"
+        ],
+        "blood": "datadog.synthetics.TriggerResult"
+      },
+      "SyntheticsDeleteTestsRequest": {
+        "signature": "pub struct SyntheticsDeleteTestsRequest",
+        "members": [
+          "force_delete_dependencies: Option<bool>",
+          "public_ids: Vec<String>"
+        ],
+        "blood": "datadog.synthetics.DeleteRequest"
+      },
+      "SyntheticsDeleteTestsResponse": {
+        "signature": "pub struct SyntheticsDeleteTestsResponse",
+        "members": [
+          "deleted_tests: Option<Vec<SyntheticsDeletedTest>>"
+        ],
+        "blood": "datadog.synthetics.DeleteResponse"
+      },
+      "SyntheticsDeletedTest": {
+        "signature": "pub struct SyntheticsDeletedTest",
+        "members": [
+          "deleted_at: Option<String>",
+          "public_id: Option<String>"
+        ],
+        "blood": "datadog.synthetics.DeletedTest"
+      },
+      "SecurityRulesResponse": {
+        "signature": "pub struct SecurityRulesResponse",
+        "members": [
+          "data: Option<Vec<SecurityRule>>"
+        ],
+        "blood": "datadog.security.RulesResponse"
+      },
+      "SecurityRule": {
+        "signature": "pub struct SecurityRule",
+        "members": [
+          "id: Option<String>",
+          "attributes: Option<SecurityRuleAttributes>"
+        ],
+        "blood": "datadog.security.Rule"
+      },
+      "SecurityRuleAttributes": {
+        "signature": "pub struct SecurityRuleAttributes",
+        "members": [
+          "name: Option<String>",
+          "is_enabled: Option<bool>",
+          "message: Option<String>"
+        ],
+        "blood": "datadog.security.Rule"
+      },
+      "IncidentsResponse": {
+        "signature": "pub struct IncidentsResponse",
+        "members": [
+          "data: Option<Vec<Incident>>",
+          "meta: Option<IncidentsMeta>"
+        ],
+        "blood": "datadog.incidents.ListResponse"
+      },
+      "Incident": {
+        "signature": "pub struct Incident",
+        "members": [
+          "id: Option<String>",
+          "attributes: Option<IncidentAttributes>"
+        ],
+        "blood": "datadog.incidents.Incident"
+      },
+      "IncidentAttributes": {
+        "signature": "pub struct IncidentAttributes",
+        "members": [
+          "title: Option<String>",
+          "state: Option<String>",
+          "created: Option<String>",
+          "modified: Option<String>"
+        ],
+        "blood": "datadog.incidents.Attributes"
+      },
+      "IncidentsMeta": {
+        "signature": "pub struct IncidentsMeta",
+        "members": [
+          "pagination: Option<Pagination>"
+        ],
+        "blood": "datadog.incidents.Meta"
+      },
+      "Pagination": {
+        "signature": "pub struct Pagination",
+        "members": [
+          "next_offset: Option<i64>",
+          "size: Option<i64>"
+        ],
+        "blood": "datadog.incidents.Pagination"
+      },
+      "SLOsResponse": {
+        "signature": "pub struct SLOsResponse",
+        "members": [
+          "data: Option<Vec<SLO>>"
+        ],
+        "blood": "datadog.slos.ListResponse"
+      },
+      "SLO": {
+        "signature": "pub struct SLO",
+        "members": [
+          "id: Option<String>",
+          "name: Option<String>",
+          "description: Option<String>",
+          "tags: Option<Tags>",
+          "thresholds: Option<Vec<SLOThreshold>>"
+        ],
+        "blood": "datadog.slos.Slo"
+      },
+      "SLOThreshold": {
+        "signature": "pub struct SLOThreshold",
+        "members": [
+          "target: Option<f64>",
+          "timeframe: Option<String>",
+          "warning: Option<f64>"
+        ],
+        "blood": "datadog.slos.Threshold"
+      },
+      "NotebooksResponse": {
+        "signature": "pub struct NotebooksResponse",
+        "members": [
+          "data: Option<Vec<Notebook>>"
+        ],
+        "blood": "datadog.notebooks.ListResponse"
+      },
+      "Notebook": {
+        "signature": "pub struct Notebook",
+        "members": [
+          "id: Option<i64>",
+          "attributes: Option<NotebookAttributes>"
+        ],
+        "blood": "datadog.notebooks.Notebook"
+      },
+      "NotebookAttributes": {
+        "signature": "pub struct NotebookAttributes",
+        "members": [
+          "name: Option<String>",
+          "author: Option<Creator>",
+          "cells: Option<Vec<JsonValue>>",
+          "created: Option<String>",
+          "modified: Option<String>"
+        ],
+        "blood": "datadog.notebooks.Attributes"
+      },
+      "TeamsResponse": {
+        "signature": "pub struct TeamsResponse",
+        "members": [
+          "data: Option<Vec<Team>>"
+        ],
+        "blood": "datadog.teams.ListResponse"
+      },
+      "Team": {
+        "signature": "pub struct Team",
+        "members": [
+          "id: Option<String>",
+          "attributes: Option<TeamAttributes>"
+        ],
+        "blood": "datadog.teams.Team"
+      },
+      "TeamAttributes": {
+        "signature": "pub struct TeamAttributes",
+        "members": [
+          "name: Option<String>",
+          "handle: Option<String>"
+        ],
+        "blood": "datadog.teams.Attributes"
+      },
+      "UsersResponse": {
+        "signature": "pub struct UsersResponse",
+        "members": [
+          "users: Option<Vec<User>>"
+        ],
+        "blood": "datadog.users.V1ListResponse"
+      },
+      "User": {
+        "signature": "pub struct User",
+        "members": [
+          "id: Option<String>",
+          "name: Option<String>",
+          "email: Option<String>",
+          "handle: Option<String>",
+          "verified: Option<bool>"
+        ],
+        "blood": "datadog.users.V1User"
+      },
+      "UsersV2Response": {
+        "signature": "pub struct UsersV2Response",
+        "members": [
+          "data: Option<Vec<UserV2>>",
+          "meta: Option<JsonValue>"
+        ],
+        "blood": "datadog.users.ListResponse"
+      },
+      "UserV2": {
+        "signature": "pub struct UserV2",
+        "members": [
+          "id: Option<String>",
+          "attributes: Option<JsonValue>"
+        ],
+        "blood": "datadog.users.User"
+      },
+      "SpansSearchRequest": {
+        "signature": "pub struct SpansSearchRequest",
+        "members": [
+          "data: SpansSearchData"
+        ],
+        "blood": "datadog.traces.SearchRequest"
+      },
+      "SpansSearchData": {
+        "signature": "pub struct SpansSearchData",
+        "members": [
+          "attributes: SpansSearchRequestAttributes",
+          "resource_type: String"
+        ],
+        "blood": "datadog.traces.SearchData"
+      },
+      "SpansSearchRequestAttributes": {
+        "signature": "pub struct SpansSearchRequestAttributes",
+        "members": [
+          "filter: SpansSearchFilter",
+          "page: Option<SpansSearchPage>",
+          "sort: Option<String>"
+        ],
+        "blood": "datadog.traces.SearchAttributes"
+      },
+      "SpansSearchFilter": {
+        "signature": "pub struct SpansSearchFilter",
+        "members": [
+          "from: String",
+          "query: String",
+          "to: String"
+        ],
+        "blood": "datadog.traces.Filter"
+      },
+      "SpansSearchPage": {
+        "signature": "pub struct SpansSearchPage",
+        "members": [
+          "cursor: Option<String>",
+          "limit: Option<i32>"
+        ],
+        "blood": "datadog.traces.Page"
+      },
+      "SpansSearchResponse": {
+        "signature": "pub struct SpansSearchResponse",
+        "members": [
+          "data: Option<Vec<JsonValue>>",
+          "links: Option<JsonValue>",
+          "meta: Option<JsonValue>"
+        ],
+        "blood": "datadog.traces.SearchResponse"
+      },
+      "ApmServiceDependency": {
+        "signature": "pub struct ApmServiceDependency",
+        "members": [
+          "calls: Vec<String>"
+        ],
+        "blood": "datadog.traces.Dependency"
+      },
+      "ApmServiceDependenciesResponse": {
+        "signature": "pub type ApmServiceDependenciesResponse = HashMap<String, ApmServiceDependency>",
+        "reason": "`Map<str, datadog.traces.Dependency>`"
+      },
+      "ServiceListResponse": {
+        "signature": "pub struct ServiceListResponse",
+        "members": [
+          "data: JsonValue"
+        ],
+        "blood": "datadog.traces.ServicesResponse"
+      }
+    },
+    "src/pagination.rs": {
+      "NumberedPage": {
+        "signature": "pub struct NumberedPage",
+        "members": [
+          "number: i64",
+          "size: i64"
+        ],
+        "blood": "datadog.NumberedPage"
+      },
+      "NumberedPage::new": {
+        "signature": "pub fn new(number: i64, size: i64) -> Result<Self>",
+        "blood": "datadog.NumberedPage.new"
+      },
+      "NumberedPage::number": {
+        "signature": "pub const fn number(self) -> i64",
+        "blood": "datadog.NumberedPage.number"
+      },
+      "NumberedPage::size": {
+        "signature": "pub const fn size(self) -> i64",
+        "blood": "datadog.NumberedPage.size"
+      },
+      "OffsetPage": {
+        "signature": "pub struct OffsetPage",
+        "members": [
+          "size: i32",
+          "offset: Option<i64>"
+        ],
+        "blood": "datadog.OffsetPage"
+      },
+      "OffsetPage::new": {
+        "signature": "pub fn new(size: i32, offset: Option<i64>) -> Result<Self>",
+        "blood": "datadog.OffsetPage.new"
+      },
+      "OffsetPage::size": {
+        "signature": "pub const fn size(self) -> i32",
+        "blood": "datadog.OffsetPage.size"
+      },
+      "OffsetPage::offset": {
+        "signature": "pub const fn offset(self) -> Option<i64>",
+        "blood": "datadog.OffsetPage.offset"
+      }
+    },
+    "src/rate_limit.rs": {
+      "DEFAULT_REQUESTS_PER_SECOND": {
+        "signature": "pub const DEFAULT_REQUESTS_PER_SECOND: u32 = 10",
+        "blood": "datadog.DEFAULT_REQUESTS_PER_SECOND"
+      },
+      "RateLimitConfig": {
+        "signature": "pub struct RateLimitConfig",
+        "members": [
+          "requests_per_second: u32",
+          "enabled: bool"
+        ],
+        "blood": "datadog.RateLimitConfig"
+      },
+      "RateLimitConfig::new": {
+        "signature": "pub fn new(requests_per_second: u32) -> Self",
+        "blood": "datadog.RateLimitConfig.per_second"
+      },
+      "RateLimitConfig::disabled": {
+        "signature": "pub fn disabled() -> Self",
+        "blood": "datadog.RateLimitConfig.disabled"
+      },
+      "RateLimiter": {
+        "signature": "pub struct RateLimiter",
+        "members": [
+          "config: RateLimitConfig",
+          "state: Arc<Mutex<RateLimiterState>>"
+        ],
+        "blood": "datadog.RateLimiter"
+      },
+      "RateLimiter::new": {
+        "signature": "pub fn new(config: RateLimitConfig) -> Self",
+        "blood": "datadog.RateLimiter.Live"
+      },
+      "RateLimiter::acquire": {
+        "signature": "pub async fn acquire(&self)",
+        "blood": "datadog.RateLimiter.acquire"
+      },
+      "RateLimiter::try_acquire": {
+        "signature": "pub async fn try_acquire(&self) -> bool",
+        "blood": "datadog.RateLimiter.try_acquire"
+      },
+      "RateLimiter::available_tokens": {
+        "signature": "pub async fn available_tokens(&self) -> u32",
+        "blood": "datadog.RateLimiter.available_tokens"
+      }
+    },
+    "src/resource_documents.rs": {
+      "DashboardDocument": {
+        "signature": "pub struct DashboardDocument(Map<String, Value>)",
+        "blood": "datadog.DashboardDocument"
+      },
+      "DashboardPatch": {
+        "signature": "pub struct DashboardPatch",
+        "members": [
+          "title: Option<String>",
+          "widgets: Option<Vec<Value>>"
+        ],
+        "blood": "datadog.DashboardPatch"
+      },
+      "DashboardDocument::new": {
+        "signature": "pub fn new( title: String, layout_type: String, widgets: Vec<Value>, description: Option<String>, ) -> Self",
+        "blood": "datadog.DashboardDocument.new"
+      },
+      "DashboardDocument::id": {
+        "signature": "pub fn id(&self) -> Option<&Value>",
+        "blood": "datadog.DashboardDocument.id"
+      },
+      "DashboardDocument::title": {
+        "signature": "pub fn title(&self) -> Option<&str>",
+        "blood": "datadog.DashboardDocument.title"
+      },
+      "DashboardDocument::widget_count": {
+        "signature": "pub fn widget_count(&self) -> usize",
+        "blood": "datadog.DashboardDocument.widget_count"
+      },
+      "DashboardDocument::layout_type": {
+        "signature": "pub fn layout_type(&self) -> Option<&Value>",
+        "blood": "datadog.DashboardDocument.layout_type"
+      },
+      "DashboardDocument::apply_patch": {
+        "signature": "pub fn apply_patch(&mut self, patch: DashboardPatch)",
+        "blood": "datadog.DashboardDocument.apply_patch"
+      },
+      "DashboardDocument::into_update_payload": {
+        "signature": "pub fn into_update_payload(mut self) -> Self",
+        "blood": "datadog.DashboardDocument.into_update_payload"
+      },
+      "SyntheticsTestDocument": {
+        "signature": "pub struct SyntheticsTestDocument(Map<String, Value>)",
+        "blood": "datadog.SyntheticsTestDocument"
+      },
+      "SyntheticsTestPatch": {
+        "signature": "pub struct SyntheticsTestPatch",
+        "members": [
+          "name: Option<String>",
+          "url: Option<String>",
+          "locations: Option<Vec<String>>",
+          "message: Option<String>",
+          "tags: Option<Vec<String>>",
+          "tick_every: Option<i32>"
+        ],
+        "blood": "datadog.SyntheticsTestPatch"
+      },
+      "SyntheticsTestDocument::public_id": {
+        "signature": "pub fn public_id(&self) -> Option<&Value>",
+        "blood": "datadog.SyntheticsTestDocument.public_id"
+      },
+      "SyntheticsTestDocument::name": {
+        "signature": "pub fn name(&self) -> Option<&str>",
+        "blood": "datadog.SyntheticsTestDocument.name"
+      },
+      "SyntheticsTestDocument::status": {
+        "signature": "pub fn status(&self) -> Option<&Value>",
+        "blood": "datadog.SyntheticsTestDocument.status"
+      },
+      "SyntheticsTestDocument::apply_patch": {
+        "signature": "pub fn apply_patch(&mut self, patch: SyntheticsTestPatch) -> Result<()>",
+        "blood": "datadog.SyntheticsTestDocument.apply_patch"
+      },
+      "SyntheticsTestDocument::into_update_payload": {
+        "signature": "pub fn into_update_payload(mut self) -> Self",
+        "blood": "datadog.SyntheticsTestDocument.into_update_payload"
+      }
+    },
+    "src/timestamp.rs": {
+      "TimestampSecs": {
+        "signature": "pub struct TimestampSecs(pub i64)",
+        "blood": "datadog.TimestampSecs"
+      },
+      "TimestampSecs::now": {
+        "signature": "pub fn now() -> Self",
+        "blood": "datadog.TimestampSecs.now"
+      },
+      "TimestampSecs::from_millis": {
+        "signature": "pub const fn from_millis(ms: i64) -> Self",
+        "blood": "datadog.TimestampMillis.to_secs"
+      },
+      "TimestampSecs::as_millis": {
+        "signature": "pub const fn as_millis(&self) -> i64",
+        "blood": "datadog.TimestampSecs.to_millis"
+      },
+      "TimestampSecs::seconds_ago": {
+        "signature": "pub fn seconds_ago(seconds: i64) -> Self",
+        "blood": "datadog.TimestampSecs.seconds_ago"
+      },
+      "TimestampSecs::minutes_ago": {
+        "signature": "pub fn minutes_ago(minutes: i64) -> Self",
+        "blood": "datadog.TimestampSecs.minutes_ago"
+      },
+      "TimestampSecs::hours_ago": {
+        "signature": "pub fn hours_ago(hours: i64) -> Self",
+        "blood": "datadog.TimestampSecs.hours_ago"
+      },
+      "TimestampSecs::days_ago": {
+        "signature": "pub fn days_ago(days: i64) -> Self",
+        "blood": "datadog.TimestampSecs.days_ago"
+      },
+      "TimestampSecs::as_secs": {
+        "signature": "pub const fn as_secs(&self) -> i64",
+        "reason": "the field `value`"
+      },
+      "TimestampMillis": {
+        "signature": "pub struct TimestampMillis(pub i64)",
+        "blood": "datadog.TimestampMillis"
+      },
+      "TimestampMillis::now": {
+        "signature": "pub fn now() -> Self",
+        "blood": "datadog.TimestampMillis.now"
+      },
+      "TimestampMillis::as_secs": {
+        "signature": "pub const fn as_secs(&self) -> TimestampSecs",
+        "blood": "datadog.TimestampMillis.to_secs"
+      },
+      "TimestampMillis::as_millis": {
+        "signature": "pub const fn as_millis(&self) -> i64",
+        "reason": "the field `value`"
+      },
+      "TimestampNanos": {
+        "signature": "pub struct TimestampNanos(pub i64)",
+        "blood": "datadog.TimestampNanos"
+      },
+      "TimestampNanos::now": {
+        "signature": "pub fn now() -> Self",
+        "blood": "datadog.TimestampNanos.now"
+      },
+      "TimestampNanos::as_secs": {
+        "signature": "pub const fn as_secs(&self) -> TimestampSecs",
+        "blood": "datadog.TimestampNanos.to_secs"
+      },
+      "TimestampNanos::as_millis": {
+        "signature": "pub const fn as_millis(&self) -> TimestampMillis",
+        "blood": "datadog.TimestampNanos.to_millis"
+      },
+      "TimestampNanos::as_nanos": {
+        "signature": "pub const fn as_nanos(&self) -> i64",
+        "reason": "the field `value`"
+      }
+    }
+  },
+  "tests": {
+    "src/apis/logs_config.rs::reposition_moves_within_bounds": {
+      "blood": "apis/logs_config_tests.blood"
+    },
+    "src/apis/logs_config.rs::reposition_refuses_an_order_it_cannot_write_back": {
+      "blood": "apis/logs_config_tests.blood"
+    },
+    "src/apis/request.rs::event_search_defaults_and_validation": {
+      "blood": "request_tests.blood"
+    },
+    "src/apis/request.rs::event_aggregation_defaults_to_count": {
+      "blood": "request_tests.blood"
+    },
+    "src/apis/request.rs::json_api_helpers_shape_documents": {
+      "blood": "request_tests.blood"
+    },
+    "src/apis/request.rs::endpoints_encode_segments_and_reject_empty_ids": {
+      "blood": "request_tests.blood"
+    },
+    "src/apis/request.rs::endpoints_reject_dot_segments": {
+      "blood": "request_tests.blood"
+    },
+    "src/apis/slack.rs::path_segments_are_percent_encoded": {
+      "blood": "apis/slack_tests.blood"
+    },
+    "src/apis/traces.rs::test_traces_api_creation": {
+      "reason": "it only constructs `TracesApi`; there is no such object here"
+    },
+    "src/apis/traces.rs::test_span_search_request_serialization": {
+      "blood": "apis/traces_tests.blood"
+    },
+    "src/client.rs::test_sanitize_json_api_key": {
+      "blood": "redact_tests.blood"
+    },
+    "src/client.rs::test_sanitize_header_style": {
+      "blood": "redact_tests.blood"
+    },
+    "src/client.rs::test_sanitize_env_var_style": {
+      "blood": "redact_tests.blood"
+    },
+    "src/client.rs::test_sanitize_quoted_value": {
+      "blood": "redact_tests.blood"
+    },
+    "src/client.rs::test_sanitize_no_secrets": {
+      "blood": "redact_tests.blood"
+    },
+    "src/client.rs::test_sanitize_case_insensitive": {
+      "blood": "redact_tests.blood"
+    },
+    "src/client.rs::test_default_headers_mark_credentials_sensitive": {
+      "blood": "client_tests.blood"
+    },
+    "src/client.rs::test_cache_info_default": {
+      "blood": "client_tests.blood"
+    },
+    "src/client.rs::test_cache_info_with_etag": {
+      "blood": "client_tests.blood"
+    },
+    "src/client.rs::test_cache_info_with_last_modified": {
+      "blood": "client_tests.blood"
+    },
+    "src/client.rs::test_cached_response": {
+      "blood": "client_tests.blood"
+    },
+    "src/config.rs::test_config_new": {
+      "blood": "config_tests.blood"
+    },
+    "src/config.rs::test_config_with_site": {
+      "blood": "config_tests.blood"
+    },
+    "src/config.rs::test_supported_sites_validate": {
+      "blood": "config_tests.blood"
+    },
+    "src/config.rs::test_unknown_site_is_rejected": {
+      "blood": "config_tests.blood"
+    },
+    "src/config.rs::test_base_url_override_rejects_remote_plaintext_http": {
+      "blood": "config_tests.blood"
+    },
+    "src/config.rs::test_base_url_override_allows_loopback_http": {
+      "blood": "config_tests.blood"
+    },
+    "src/config.rs::test_base_url_us1": {
+      "blood": "config_tests.blood"
+    },
+    "src/config.rs::test_base_url_eu": {
+      "blood": "config_tests.blood"
+    },
+    "src/config.rs::test_from_env_success": {
+      "blood": "credentials_tests.blood"
+    },
+    "src/config.rs::test_from_env_default_site": {
+      "blood": "credentials_tests.blood"
+    },
+    "src/config.rs::test_from_env_missing_api_key": {
+      "blood": "credentials_tests.blood"
+    },
+    "src/config.rs::test_from_env_missing_app_key": {
+      "blood": "credentials_tests.blood"
+    },
+    "src/config.rs::test_secret_debug_is_redacted": {
+      "blood": "config_tests.blood"
+    },
+    "src/config.rs::test_http_config_default": {
+      "blood": "config_tests.blood"
+    },
+    "src/config.rs::test_http_config_serialization": {
+      "blood": "config_tests.blood"
+    },
+    "src/config.rs::malformed_credentials_are_reported_without_their_content": {
+      "blood": "credentials_tests.blood"
+    },
+    "src/error.rs::test_config_error_display": {
+      "blood": "error_tests.blood"
+    },
+    "src/error.rs::test_api_error_display": {
+      "blood": "error_tests.blood"
+    },
+    "src/error.rs::test_json_error": {
+      "blood": "error_tests.blood"
+    },
+    "src/error.rs::test_invalid_response_error": {
+      "blood": "error_tests.blood"
+    },
+    "src/error.rs::test_error_debug": {
+      "reason": "Blood has one text form, `std.Show`, where Rust has Display and Debug; `test_config_error_display` and `test_api_error_display` check it"
+    },
+    "src/error.rs::test_error_is_send_sync": {
+      "reason": "the compiler checks what tasks share; Blood has no Send or Sync to assert"
+    },
+    "src/error.rs::test_api_error_with_different_status_codes": {
+      "blood": "error_tests.blood"
+    },
+    "src/error.rs::test_is_client_error": {
+      "blood": "error_tests.blood"
+    },
+    "src/error.rs::test_is_server_error": {
+      "blood": "error_tests.blood"
+    },
+    "src/error.rs::test_specific_error_checks": {
+      "blood": "error_tests.blood"
+    },
+    "src/error.rs::test_status_code": {
+      "blood": "error_tests.blood"
+    },
+    "src/error.rs::test_is_retryable": {
+      "blood": "error_tests.blood"
+    },
+    "src/pagination.rs::numbered_pages_are_validated_and_serialized": {
+      "blood": "pagination_tests.blood"
+    },
+    "src/pagination.rs::offset_pages_are_validated_and_serialized": {
+      "blood": "pagination_tests.blood"
+    },
+    "src/rate_limit.rs::test_rate_limiter_acquire": {
+      "blood": "rate_limit_tests.blood"
+    },
+    "src/rate_limit.rs::test_rate_limiter_try_acquire": {
+      "blood": "rate_limit_tests.blood"
+    },
+    "src/rate_limit.rs::test_rate_limiter_disabled": {
+      "blood": "rate_limit_tests.blood"
+    },
+    "src/rate_limit.rs::test_rate_limiter_refill": {
+      "blood": "rate_limit_tests.blood"
+    },
+    "src/rate_limit.rs::test_rate_limit_config_default": {
+      "blood": "rate_limit_tests.blood"
+    },
+    "src/rate_limit.rs::test_rate_limit_config_disabled": {
+      "blood": "rate_limit_tests.blood"
+    },
+    "src/rate_limit.rs::test_rate_limiter_clone_shares_state": {
+      "blood": "rate_limit_tests.blood"
+    },
+    "src/rate_limit.rs::frequent_callers_do_not_lose_the_time_between_calls": {
+      "blood": "rate_limit_tests.blood"
+    },
+    "src/rate_limit.rs::available_tokens_count_the_time_since_the_last_request": {
+      "blood": "rate_limit_tests.blood"
+    },
+    "src/rate_limit.rs::the_highest_rate_does_not_overflow": {
+      "blood": "rate_limit_tests.blood"
+    },
+    "src/resource_documents.rs::dashboard_patch_preserves_unknown_fields": {
+      "blood": "documents_tests.blood"
+    },
+    "src/resource_documents.rs::synthetics_patch_updates_nested_fields_losslessly": {
+      "blood": "documents_tests.blood"
+    },
+    "src/timestamp.rs::test_timestamp_secs_now": {
+      "blood": "timestamp_tests.blood"
+    },
+    "src/timestamp.rs::test_timestamp_secs_from_millis": {
+      "blood": "timestamp_tests.blood"
+    },
+    "src/timestamp.rs::test_timestamp_secs_as_millis": {
+      "blood": "timestamp_tests.blood"
+    },
+    "src/timestamp.rs::test_timestamp_secs_ago": {
+      "blood": "timestamp_tests.blood"
+    },
+    "src/timestamp.rs::test_timestamp_millis_to_secs": {
+      "blood": "timestamp_tests.blood"
+    },
+    "src/timestamp.rs::test_timestamp_nanos_conversions": {
+      "blood": "timestamp_tests.blood"
+    },
+    "src/timestamp.rs::test_timestamp_secs_serialization": {
+      "blood": "timestamp_tests.blood"
+    },
+    "src/timestamp.rs::test_timestamp_from_i64": {
+      "blood": "timestamp_tests.blood"
+    },
+    "src/timestamp.rs::test_timestamp_into_i64": {
+      "blood": "timestamp_tests.blood"
+    },
+    "src/timestamp.rs::test_timestamp_display": {
+      "blood": "timestamp_tests.blood"
+    },
+    "src/timestamp.rs::test_timestamp_ordering": {
+      "blood": "timestamp_tests.blood"
+    },
+    "tests/integration_tests.rs::test_client_creation": {
+      "blood": "client_tests.blood"
+    },
+    "tests/integration_tests.rs::test_client_config_access": {
+      "blood": "client_tests.blood"
+    },
+    "tests/integration_tests.rs::test_client_is_send_sync": {
+      "reason": "the compiler checks what tasks share; Blood has no Send or Sync to assert"
+    },
+    "tests/integration_tests.rs::test_client_is_cloneable": {
+      "reason": "the client is a service that a layer provides; there is no value to clone"
+    },
+    "tests/mock_api/database_monitoring.rs::database_samples_use_dbm_index_and_preserve_session_attributes": {
+      "blood": "apis/database_monitoring_tests.blood"
+    },
+    "tests/mock_api/database_monitoring.rs::database_plan_samples_and_permission_errors": {
+      "blood": "apis/database_monitoring_tests.blood"
+    },
+    "tests/mock_api/database_monitoring.rs::database_deadlocks_preserve_graph_and_constrain_search": {
+      "blood": "apis/database_monitoring_tests.blood"
+    },
+    "tests/mock_api/database_monitoring.rs::database_query_metrics_rank_signatures_with_scalar_api": {
+      "blood": "apis/database_monitoring_tests.blood"
+    },
+    "tests/mock_api/database_monitoring.rs::database_queries_reject_invalid_input_before_network": {
+      "blood": "apis/database_monitoring_tests.blood"
+    },
+    "tests/mock_api/database_monitoring.rs::database_samples_distinguish_empty_results_from_malformed_response": {
+      "blood": "apis/database_monitoring_tests.blood"
+    },
+    "tests/mock_api/database_monitoring.rs::database_app_origin_matches_region_and_mock_override": {
+      "blood": "config_tests.blood"
+    },
+    "tests/mock_api/platform.rs::test_synthetics_api_list_tests": {
+      "blood": "apis/synthetics_tests.blood"
+    },
+    "tests/mock_api/platform.rs::test_synthetics_api_get_test": {
+      "blood": "apis/synthetics_tests.blood"
+    },
+    "tests/mock_api/platform.rs::test_synthetics_api_list_locations": {
+      "blood": "apis/synthetics_tests.blood"
+    },
+    "tests/mock_api/platform.rs::test_synthetics_api_create_test": {
+      "blood": "apis/synthetics_tests.blood"
+    },
+    "tests/mock_api/platform.rs::test_synthetics_api_trigger_tests": {
+      "blood": "apis/synthetics_tests.blood"
+    },
+    "tests/mock_api/platform.rs::test_incidents_api_list": {
+      "blood": "apis/incidents_tests.blood"
+    },
+    "tests/mock_api/platform.rs::test_slos_api_list": {
+      "blood": "apis/slos_tests.blood"
+    },
+    "tests/mock_api/platform.rs::test_notebooks_api_list": {
+      "blood": "apis/notebooks_tests.blood"
+    },
+    "tests/mock_api/platform.rs::test_security_api_list_rules": {
+      "blood": "apis/security_tests.blood"
+    },
+    "tests/mock_api/platform.rs::test_teams_api_list": {
+      "blood": "apis/teams_tests.blood"
+    },
+    "tests/mock_api/platform.rs::test_users_api_list": {
+      "blood": "apis/users_tests.blood"
+    },
+    "tests/mock_api/platform.rs::synthetics_updates_use_the_endpoint_of_the_test_type": {
+      "blood": "apis/synthetics_tests.blood"
+    },
+    "tests/mock_api/platform.rs::synthetics_create_always_sends_the_required_message": {
+      "blood": "apis/synthetics_tests.blood"
+    },
+    "tests/mock_api/platform.rs::synthetics_greater_than_uses_datadogs_name": {
+      "blood": "apis/synthetics_tests.blood"
+    },
+    "tests/mock_api/platform.rs::ddsql_time_window_uses_timestamp_names": {
+      "blood": "apis/analytics_tests.blood"
+    },
+    "tests/mock_api/platform.rs::reference_table_rows_need_values": {
+      "blood": "apis/reference_tables_tests.blood"
+    },
+    "tests/mock_api/platform.rs::ids_are_encoded_in_dashboard_metric_and_synthetics_paths": {
+      "blood": "apis/dashboards_tests.blood"
+    },
+    "tests/mock_api/resilience.rs::test_spans_api_search": {
+      "blood": "apis/traces_tests.blood"
+    },
+    "tests/mock_api/resilience.rs::test_traces_api_list_services": {
+      "blood": "apis/traces_tests.blood"
+    },
+    "tests/mock_api/resilience.rs::test_server_error_is_retryable": {
+      "blood": "apis/monitors_tests.blood"
+    },
+    "tests/mock_api/resilience.rs::read_requests_retry_but_write_requests_do_not": {
+      "blood": "client_tests.blood"
+    },
+    "tests/mock_api/resilience.rs::response_bodies_are_bounded_before_deserialization": {
+      "blood": "client_tests.blood"
+    },
+    "tests/mock_api/resilience.rs::total_deadline_includes_response_body_streaming": {
+      "blood": "client_tests.blood"
+    },
+    "tests/mock_api/resilience.rs::test_forbidden_error": {
+      "blood": "apis/monitors_tests.blood"
+    },
+    "tests/mock_api/resilience.rs::test_bad_request_error": {
+      "blood": "apis/monitors_tests.blood"
+    },
+    "tests/mock_api/resilience.rs::redirects_never_send_the_keys_to_another_host": {
+      "blood": "client_tests.blood"
+    },
+    "tests/mock_api/resilience.rs::redirects_within_the_same_host_are_followed": {
+      "blood": "client_tests.blood"
+    },
+    "tests/mock_api/resilience.rs::error_messages_never_repeat_the_configured_keys": {
+      "blood": "client_tests.blood"
+    },
+    "tests/mock_api/resilience.rs::retries_wait_as_long_as_retry_after_says": {
+      "blood": "client_tests.blood"
+    },
+    "tests/mock_api/resilience.rs::an_unreadable_retry_after_leaves_the_usual_wait": {
+      "blood": "client_tests.blood"
+    },
+    "tests/mock_api/resilience.rs::a_longer_wait_than_the_deadline_returns_datadogs_answer_at_once": {
+      "blood": "client_tests.blood"
+    },
+    "tests/mock_api/resources.rs::test_monitors_api_list": {
+      "blood": "apis/monitors_tests.blood"
+    },
+    "tests/mock_api/resources.rs::test_monitors_api_list_with_page_size": {
+      "blood": "apis/monitors_tests.blood"
+    },
+    "tests/mock_api/resources.rs::test_monitors_api_get": {
+      "blood": "apis/monitors_tests.blood"
+    },
+    "tests/mock_api/resources.rs::test_monitors_api_get_with_group_states_and_downtimes": {
+      "blood": "apis/monitors_tests.blood"
+    },
+    "tests/mock_api/resources.rs::test_monitors_api_create": {
+      "blood": "apis/monitors_tests.blood"
+    },
+    "tests/mock_api/resources.rs::test_monitors_api_update": {
+      "blood": "apis/monitors_tests.blood"
+    },
+    "tests/mock_api/resources.rs::monitor_option_patch_preserves_routing_and_unspecified_settings": {
+      "blood": "apis/monitors_tests.blood"
+    },
+    "tests/mock_api/resources.rs::monitor_update_clears_requested_option_paths_and_keeps_the_rest": {
+      "blood": "apis/monitors_tests.blood"
+    },
+    "tests/mock_api/resources.rs::monitor_update_can_clear_options_without_other_changes": {
+      "blood": "apis/monitors_tests.blood"
+    },
+    "tests/mock_api/resources.rs::test_monitors_api_resolve_exact_group": {
+      "blood": "apis/monitors_tests.blood"
+    },
+    "tests/mock_api/resources.rs::test_monitors_api_delete": {
+      "blood": "apis/monitors_tests.blood"
+    },
+    "tests/mock_api/resources.rs::test_monitors_api_not_found": {
+      "blood": "apis/monitors_tests.blood"
+    },
+    "tests/mock_api/resources.rs::test_monitors_api_unauthorized": {
+      "blood": "apis/monitors_tests.blood"
+    },
+    "tests/mock_api/resources.rs::test_monitors_api_rate_limited": {
+      "blood": "apis/monitors_tests.blood"
+    },
+    "tests/mock_api/resources.rs::test_dashboards_api_list": {
+      "blood": "apis/dashboards_tests.blood"
+    },
+    "tests/mock_api/resources.rs::test_dashboards_api_get": {
+      "blood": "apis/dashboards_tests.blood"
+    },
+    "tests/mock_api/resources.rs::test_dashboards_api_create": {
+      "blood": "apis/dashboards_tests.blood"
+    },
+    "tests/mock_api/resources.rs::test_dashboards_api_update": {
+      "blood": "apis/dashboards_tests.blood"
+    },
+    "tests/mock_api/resources.rs::test_dashboards_api_delete": {
+      "blood": "apis/dashboards_tests.blood"
+    },
+    "tests/mock_api/resources.rs::monitor_create_leaves_out_unset_fields_and_options": {
+      "blood": "apis/monitors_tests.blood"
+    },
+    "tests/mock_api/resources.rs::monitor_update_keeps_a_mute_without_an_end": {
+      "blood": "apis/monitors_tests.blood"
+    },
+    "tests/mock_api/slack.rs::slack_api_lists_and_gets_channels": {
+      "blood": "apis/slack_tests.blood"
+    },
+    "tests/mock_api/slack.rs::slack_api_creates_updates_and_deletes_channels": {
+      "blood": "apis/slack_tests.blood"
+    },
+    "tests/mock_api/slack.rs::slack_names_must_not_be_empty": {
+      "blood": "apis/slack_tests.blood"
+    },
+    "tests/mock_api/telemetry.rs::test_metrics_api_query": {
+      "blood": "apis/metrics_tests.blood"
+    },
+    "tests/mock_api/telemetry.rs::test_metrics_api_list": {
+      "blood": "apis/metrics_tests.blood"
+    },
+    "tests/mock_api/telemetry.rs::test_metrics_api_get_metadata": {
+      "blood": "apis/metrics_tests.blood"
+    },
+    "tests/mock_api/telemetry.rs::test_downtimes_api_list": {
+      "blood": "apis/downtimes_tests.blood"
+    },
+    "tests/mock_api/telemetry.rs::test_downtimes_api_create": {
+      "blood": "apis/downtimes_tests.blood"
+    },
+    "tests/mock_api/telemetry.rs::test_downtimes_api_cancel": {
+      "blood": "apis/downtimes_tests.blood"
+    },
+    "tests/mock_api/telemetry.rs::test_events_api_list": {
+      "blood": "apis/events_tests.blood"
+    },
+    "tests/mock_api/telemetry.rs::test_events_api_list_with_filters": {
+      "blood": "apis/events_tests.blood"
+    },
+    "tests/mock_api/telemetry.rs::test_logs_api_search": {
+      "blood": "apis/logs_tests.blood"
+    },
+    "tests/mock_api/telemetry.rs::test_infrastructure_api_list_hosts": {
+      "blood": "apis/infrastructure_tests.blood"
+    },
+    "tests/mock_api/telemetry.rs::test_infrastructure_api_get_tags": {
+      "blood": "apis/infrastructure_tests.blood"
+    },
+    "tests/mock_api/telemetry.rs::test_infrastructure_api_get_tags_with_source": {
+      "blood": "apis/infrastructure_tests.blood"
+    },
+    "tests/mock_api/telemetry.rs::log_searches_and_downtimes_leave_out_unset_fields": {
+      "blood": "apis/logs_tests.blood"
+    },
+    "tests/proptest_serialization.rs::timestamp_secs_roundtrip": {
+      "blood": "property_tests.blood"
+    },
+    "tests/proptest_serialization.rs::timestamp_millis_roundtrip": {
+      "blood": "property_tests.blood"
+    },
+    "tests/proptest_serialization.rs::timestamp_nanos_roundtrip": {
+      "blood": "property_tests.blood"
+    },
+    "tests/proptest_serialization.rs::retry_config_roundtrip": {
+      "blood": "property_tests.blood"
+    },
+    "tests/proptest_serialization.rs::http_config_roundtrip": {
+      "blood": "property_tests.blood"
+    },
+    "tests/proptest_serialization.rs::cache_info_has_validators_property": {
+      "blood": "property_tests.blood"
+    },
+    "tests/proptest_serialization.rs::timestamp_millis_to_secs_preserves_value": {
+      "blood": "property_tests.blood"
+    },
+    "tests/proptest_serialization.rs::timestamp_secs_to_millis_multiplies": {
+      "blood": "property_tests.blood"
+    },
+    "tests/proptest_serialization.rs::timestamp_nanos_to_secs_divides": {
+      "blood": "property_tests.blood"
+    },
+    "tests/proptest_serialization.rs::timestamp_nanos_to_millis_divides": {
+      "blood": "property_tests.blood"
+    },
+    "tests/proptest_serialization.rs::numbered_page_roundtrip": {
+      "blood": "property_tests.blood"
+    },
+    "tests/proptest_serialization.rs::timestamp_ordering_consistent": {
+      "blood": "property_tests.blood"
+    },
+    "tests/proptest_serialization.rs::timestamp_from_into_roundtrip": {
+      "blood": "property_tests.blood"
+    },
+    "tests/proptest_serialization.rs::timestamp_secs_from_millis_truncates": {
+      "blood": "property_tests.blood"
+    },
+    "tests/proptest_serialization.rs::timestamp_ordering_works": {
+      "blood": "property_tests.blood"
+    },
+    "tests/proptest_serialization.rs::rate_limit_config_disabled_constructor": {
+      "blood": "property_tests.blood"
+    },
+    "tests/proptest_serialization.rs::widget_note_roundtrip": {
+      "blood": "apis/widgets_tests.blood"
+    },
+    "tests/proptest_serialization.rs::widget_timeseries_roundtrip": {
+      "blood": "apis/widgets_tests.blood"
+    },
+    "tests/proptest_serialization.rs::widget_unknown_type_fallback": {
+      "blood": "apis/widgets_tests.blood"
+    }
+  }
+}

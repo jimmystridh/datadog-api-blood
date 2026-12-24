@@ -1,0 +1,40 @@
+/// APM: span search and aggregation, services, and retention filters.
+namespace datadog.apm
+
+priv const RETENTION_FILTERS: str = "/api/v2/apm/config/retention-filters"
+priv const RETENTION_FILTER: str = "apm_retention_filter"
+
+pub fn search_spans(search: datadog.EventSearch) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.post_search("/api/v2/spans/events/search", datadog.json_api_document("search_request", search.to_body()?)?)?
+}
+
+pub fn aggregate_spans(aggregation: datadog.EventAggregation) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.post_search("/api/v2/spans/analytics/aggregate", datadog.json_api_document("aggregate_request", aggregation.to_body()?)?)?
+}
+
+pub fn list_services(environment: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.get_with_query("/api/v2/apm/services", datadog.Query.single("filter[env]", environment))?
+}
+
+pub fn list_retention_filters() -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(RETENTION_FILTERS)? }
+
+pub fn get_retention_filter(filter_id: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(datadog.endpoint(RETENTION_FILTERS, filter_id)?)? }
+
+pub fn create_retention_filter(attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.post(RETENTION_FILTERS, datadog.json_api_document(RETENTION_FILTER, attributes)?)?
+}
+
+pub fn update_retention_filter(filter_id: str, attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.put(
+        datadog.endpoint(RETENTION_FILTERS, filter_id)?, datadog.json_api_update(RETENTION_FILTER, filter_id, attributes)?,
+    )?
+}
+
+pub fn delete_retention_filter(filter_id: str) needs { datadog.Client } fails { datadog.Error } { datadog.Client.delete(datadog.endpoint(RETENTION_FILTERS, filter_id)?)? }
+
+/// Sets the order in which the filters are tried. It takes the IDs of all filters.
+pub fn reorder_retention_filters(filter_ids: Vec<str>) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.put(
+        "/api/v2/apm/config/retention-filters-execution-order", datadog.json_api_references(RETENTION_FILTER, filter_ids)?,
+    )?
+}

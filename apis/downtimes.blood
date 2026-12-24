@@ -1,0 +1,31 @@
+/// Downtimes, through the v1 endpoints.
+namespace datadog.downtimes
+
+priv const DOWNTIMES: str = "/api/v1/downtime"
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct Downtime {
+    pub id: Option<i64> = .None,
+    pub scope: Option<Vec<str>> = .None,
+    pub start: Option<i64> = .None,
+    pub end: Option<i64> = .None,
+    pub message: Option<str> = .None,
+    pub active: Option<bool> = .None,
+    /// When it was cancelled, in Unix seconds.
+    pub canceled: Option<i64> = .None,
+}
+
+/// A downtime starts now without `start` and has no end without `end`.
+@derive(std.Eq, std.Json, std.Show)
+pub struct CreateRequest {
+    pub scope: Vec<str>,
+    @std.Json(omit_empty: true) pub start: Option<i64> = .None,
+    @std.Json(omit_empty: true) pub end: Option<i64> = .None,
+    @std.Json(omit_empty: true) pub message: Option<str> = .None,
+}
+
+pub fn list() -> Vec<Downtime> needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(DOWNTIMES)? }
+
+pub fn create(downtime: CreateRequest) -> Downtime needs { datadog.Client } fails { datadog.Error } { datadog.Client.post(DOWNTIMES, downtime)? }
+
+pub fn cancel(downtime_id: i64) needs { datadog.Client } fails { datadog.Error } { datadog.Client.delete("$DOWNTIMES/$downtime_id")? }

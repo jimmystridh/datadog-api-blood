@@ -1,0 +1,81 @@
+/// Failures of the Datadog client, with the questions callers ask about them.
+namespace datadog
+
+/// Why a Datadog call failed. Its text never holds an API or application key.
+@derive(std.Eq)
+pub enum Error {
+    /// No usable HTTP response arrived.
+    Http { error: http.ClientError },
+    /// A response body or a document was not the JSON that was expected.
+    Json { bad: std.json.Bad },
+    /// Datadog answered with a status outside 2xx. `message` is the start of the body, redacted.
+    Api { status: u16, message: str },
+    /// The configuration or an argument was refused before anything was sent.
+    Config { message: str },
+    /// The response was well-formed JSON that lacks something it must have.
+    InvalidResponse { message: str },
+    /// The deadline over all attempts passed.
+    DeadlineExceeded { seconds: u64 },
+    /// The response body is larger than the configured limit.
+    ResponseTooLarge { size: u64, limit: u64 },
+}
+
+impl std.Show for Error {
+    fn show(x: Self, mut s: str) {
+        s.push(match x {
+            .Http { error } => "HTTP request failed: ${error}",
+            .Json { bad } => "JSON serialization/deserialization error: ${bad.format()}",
+            .Api { status, message } => "API error: $status - $message",
+            .Config { message } => "Configuration error: $message",
+            .InvalidResponse { message } => "Invalid response format: $message",
+            .DeadlineExceeded { seconds } => "Request deadline exceeded after $seconds seconds",
+            .ResponseTooLarge { size, limit } =>
+                "Response body exceeded the configured $limit-byte limit (received at least $size bytes)",
+        })
+    }
+}
+
+/// The HTTP status of an [[Error.Api]].
+pub fn Error.status_code(e: Error) -> Option<u16> {
+    if e is .Api { status, .. } { .Some(status) } else { .None }
+}
+
+/// Whether Datadog answered with a 4xx status.
+pub fn Error.is_client_error(e: Error) -> bool { e is .Api { status, .. } && status >= 400 && status < 500 }
+
+/// Whether Datadog answered with a 5xx status.
+pub fn Error.is_server_error(e: Error) -> bool { e is .Api { status, .. } && status >= 500 && status < 600 }
+
+/// Whether Datadog answered 404.
+pub fn Error.is_not_found(e: Error) -> bool { e.status_code() == .Some(404) }
+
+/// Whether Datadog answered 401.
+pub fn Error.is_unauthorized(e: Error) -> bool { e.status_code() == .Some(401) }
+
+/// Whether Datadog answered 403.
+pub fn Error.is_forbidden(e: Error) -> bool { e.status_code() == .Some(403) }
+
+/// Whether Datadog answered 429.
+pub fn Error.is_rate_limited(e: Error) -> bool { e.status_code() == .Some(429) }
+
+/// Whether the failure is likely to pass, so that sending the request again may work.
+pub fn Error.is_retryable(e: Error) -> bool {
+    match e {
+        .Api { status, .. } => is_retryable_status(status),
+        .Http { error } => is_retryable_transport(error),
+        .DeadlineExceeded { .. } => true,
+        .Json { .. } | .Config { .. } | .InvalidResponse { .. } | .ResponseTooLarge { .. } => false,
+    }
+}
+
+priv fn is_retryable_status(status: u16) -> bool {
+    status == 408 || status == 429 || (status >= 500 && status < 600)
+}
+
+/// Failures to connect and timeouts: the request did not get an answer, for a reason that can pass.
+priv fn is_retryable_transport(error: http.ClientError) -> bool {
+    let .Request { kind, .. } = error else { return false }
+    kind is .Connect { .. } || kind is .Dns { .. } || kind is .Tls { .. } || kind is .Timeout { .. }
+}
+
+priv fn config_error(message: str) -> Error { .Config { message: message.clone() } }

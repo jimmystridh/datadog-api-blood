@@ -1,0 +1,21 @@
+namespace datadog
+
+test "numbered_pages_are_validated_and_serialized" {
+    assert (try NumberedPage.new(0, 100)) == .Err(config_error("page number must be greater than zero"))
+    assert (try NumberedPage.new(1, 101)) == .Err(config_error("page size must be between 1 and 100"))
+    assert NumberedPage.new(2, 50)?.to_query().as_str() == "page%5Bnumber%5D=2&page%5Bsize%5D=50"
+}
+
+test "offset_pages_are_validated_and_serialized" {
+    assert (try OffsetPage.new(0, .None)) == .Err(config_error("page size must be between 1 and 100"))
+    assert (try OffsetPage.new(25, .Some(-1))) == .Err(config_error("page offset cannot be negative"))
+    assert OffsetPage.new(25, .Some(50))?.to_query().as_str() == "page%5Bsize%5D=25&page%5Boffset%5D=50"
+}
+
+test "an offset page without an offset leaves the parameter out" {
+    assert OffsetPage.new(25, .None)?.to_query().as_str() == "page%5Bsize%5D=25"
+}
+
+test "the first page is the largest" {
+    assert NumberedPage.first() == NumberedPage.new(1, 100)?
+}

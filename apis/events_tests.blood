@@ -1,0 +1,40 @@
+namespace datadog.events
+
+test "test_events_api_list" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 200, """
+            {"events": [{"id": 5001, "title": "Deployment completed", "text": "Version 1.2.3 deployed to production",
+                "date_happened": 1700000000, "tags": ["env:production", "deploy"], "priority": "normal", "alert_type": "info"}],
+             "status": "ok"}
+            """)
+        let response = list(1_699_900_000, 1_700_100_000, .None, .None)?
+        assert datadog.testkit.sent() == "GET /api/v1/events?start=1699900000&end=1700100000"
+        let .Some(events) = response.events else { assert false; return }
+        assert events.len() == 1
+        assert events[0].title == .Some("Deployment completed")
+    }
+}
+
+test "test_events_api_list_with_filters" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 200, r#"{"events": [], "status": "ok"}"#)
+        let response = list(1_699_900_000, 1_700_100_000, .Some("high"), .Some("nagios"))?
+        assert datadog.testkit.sent() == "GET /api/v1/events?start=1699900000&end=1700100000&priority=high&sources=nagios"
+        assert response == ListResponse { events: .Some([]), status: .Some("ok") }
+    }
+}
+
+test "an event is posted with the members that are set, and read by its ID" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Post, 202, r#"{"status": "ok", "event": {"id": 9007199254740993, "title": "Deploy"}}"#)
+        datadog.testkit.answer(.Get, 200, r#"{"event": {"id": 9007199254740993}}"#)
+        let posted = post(CreateRequest { title: "Deploy", text: "v2", tags: .Some(["env:prod"]), date_happened: .Some(1_700_000_000) })?
+        let .Some(event) = posted.event else { assert false; return }
+        assert event.id == .Some(9_007_199_254_740_993)
+        assert get(9_007_199_254_740_993)?.event == .Some(Event { id: event.id })
+        assert datadog.testkit.sent() == std.text.join([
+            r#"POST /api/v1/events {"title":"Deploy","text":"v2","date_happened":1700000000,"tags":["env:prod"]}"#,
+            "GET /api/v1/events/9007199254740993",
+        ], "\n")
+    }
+}

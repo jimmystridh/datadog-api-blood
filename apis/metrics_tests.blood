@@ -1,0 +1,69 @@
+namespace datadog.metrics
+
+test "test_metrics_api_query" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Post, 200, """
+            {"data": {"attributes": {
+                "series": [{"group_tags": ["host:web-01"], "query_index": 0, "unit": null}],
+                "times": [1700000000000, 1700000060000],
+                "values": [[50.5, 55.2]]},
+              "type": "timeseries_response"}}
+            """)
+        let response = query(1_700_000_000, 1_700_003_600, "avg:system.cpu.user{*}")?
+        assert datadog.testkit.sent() == r#"POST /api/v2/query/timeseries {"data":{"type":"timeseries_request","attributes":{"formulas":[{"formula":"a"}],"from":1700000000000,"queries":[{"data_source":"metrics","name":"a","query":"avg:system.cpu.user{*}"}],"to":1700003600000}}}"#
+        let .Some(data) = response.data else { assert false; return }
+        assert data.attributes.series.len() == 1
+        assert data.attributes.series[0].group_tags == ["host:web-01"]
+        assert data.attributes.values[0] == [.Some(50.5), .Some(55.2)]
+    }
+}
+
+test "a query with gaps, no series or a unit without a factor still reads" {
+    let empty = std.json.decode<QueryResponse>(r#"{"data": {"type": "timeseries_response", "attributes": {}}, "later": 1}"#)?
+    assert empty.data == .Some(ResponseData { kind: "timeseries_response", attributes: ResponseAttributes {} })
+    let gaps = std.json.decode<ResponseAttributes>("""
+        {"series": [{"unit": [{"family": "bytes", "scale_factor": 1024, "future": 1}, null]}], "times": [1, 2], "values": [[null, 1]]}
+        """)?
+    assert gaps.values == [[.None, .Some(1.0)]]
+    assert gaps.series[0].unit == .Some([.Some(Unit { family: .Some("bytes"), scale_factor: .Some(1_024.0) }), .None])
+}
+
+test "a scale factor is a number, or absent when it is empty" {
+    for text in [r#"{"scale_factor": ""}"#, r#"{"scale_factor": null}"#, "{}"] {
+        assert std.json.decode<Unit>(text)?.scale_factor == .None
+    }
+    assert std.json.decode<Unit>(r#"{"scale_factor": 0.5}"#)?.scale_factor == .Some(0.5)
+    assert (try std.json.decode<Unit>(r#"{"scale_factor": "2"}"#)) is .Err(bad) && bad.field == .Some("scale_factor")
+    let unit = Unit { family: .Some("time"), name: .Some("second"), scale_factor: .Some(1.0) }
+    assert std.json.decode<Unit>(std.json.encode(unit))? == unit
+}
+
+test "test_metrics_api_list" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 200, r#"{"metrics": ["system.cpu.user", "system.cpu.system", "system.cpu.idle"]}"#)
+        let response = list_active(1_700_000_000)?
+        assert datadog.testkit.sent() == "GET /api/v1/metrics?from=1700000000"
+        assert response.metrics == .Some(["system.cpu.user", "system.cpu.system", "system.cpu.idle"])
+    }
+}
+
+test "test_metrics_api_get_metadata" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 200, """
+            {"description": "Percentage of CPU time spent in user space", "short_name": "CPU User", "type": "gauge", "unit": "percent"}
+            """)
+        let metadata = get_metadata("system.cpu.user")?
+        assert datadog.testkit.sent() == "GET /api/v1/metrics/system.cpu.user"
+        assert metadata.kind == .Some("gauge")
+        assert metadata.unit == .Some("percent")
+    }
+}
+
+test "the older query answer reads" {
+    let response = std.json.decode<V1QueryResponse>("""
+        {"status": "ok", "series": [{"metric": "m", "scope": "*", "pointlist": [[1700000000000, 0.5]], "unit": null}]}
+        """)?
+    let .Some(series) = response.series else { assert false; return }
+    let .Some(points) = series[0].pointlist else { assert false; return }
+    assert points[0][1].as_f64() == .Some(0.5)
+}

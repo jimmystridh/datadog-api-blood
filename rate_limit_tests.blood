@@ -1,0 +1,90 @@
+namespace datadog
+
+test "test_rate_limiter_acquire" {
+    provide { std.sys.Clock.Test, RateLimiter.Live(RateLimitConfig.per_second(100)) } {
+        assert RateLimiter.available_tokens() == 200
+        for _ in 0..10 { RateLimiter.acquire() }
+        assert RateLimiter.available_tokens() == 190
+        assert std.sys.Clock.Test.reading() == 0
+    }
+}
+
+test "test_rate_limiter_try_acquire" {
+    provide { std.sys.Clock.Test, RateLimiter.Live(RateLimitConfig.per_second(10)) } {
+        for _ in 0..20 { assert RateLimiter.try_acquire() }
+        assert !RateLimiter.try_acquire()
+    }
+}
+
+test "test_rate_limiter_disabled" {
+    provide { std.sys.Clock.Test, RateLimiter.Live(RateLimitConfig.disabled()) } {
+        for _ in 0..100 { assert RateLimiter.try_acquire() }
+    }
+}
+
+test "test_rate_limiter_refill" {
+    provide { std.sys.Clock.Test, RateLimiter.Live(RateLimitConfig.per_second(1_000)) } {
+        for _ in 0..2_000 { assert RateLimiter.try_acquire() }
+        assert !RateLimiter.try_acquire()
+        std.sys.Clock.Test.advance(std.time.millis(10))
+        for _ in 0..10 { assert RateLimiter.try_acquire() }
+        assert !RateLimiter.try_acquire()
+    }
+}
+
+test "acquiring from an empty bucket waits for the next token" {
+    provide { std.sys.Clock.Test, RateLimiter.Live(RateLimitConfig.per_second(10)) } {
+        for _ in 0..20 { RateLimiter.acquire() }
+        assert std.sys.Clock.Test.reading() == 0
+        RateLimiter.acquire()
+        assert std.sys.Clock.Test.reading() == 100_000_000
+    }
+}
+
+test "frequent_callers_do_not_lose_the_time_between_calls" {
+    provide { std.sys.Clock.Test, RateLimiter.Live(RateLimitConfig.per_second(10)) } {
+        for _ in 0..20 { RateLimiter.acquire() }
+        for _ in 0..199 {
+            std.sys.Clock.Test.advance(std.time.nanos(500_000))
+            assert !RateLimiter.try_acquire()
+        }
+        std.sys.Clock.Test.advance(std.time.nanos(500_000))
+        assert RateLimiter.try_acquire()
+    }
+}
+
+test "test_rate_limit_config_default" {
+    assert RateLimitConfig {}.requests_per_second == DEFAULT_REQUESTS_PER_SECOND
+    assert RateLimitConfig {}.enabled
+}
+
+test "test_rate_limit_config_disabled" {
+    assert !RateLimitConfig.disabled().enabled
+}
+
+priv fn drain_bucket() needs { RateLimiter } {
+    for _ in 0..20 { let _ = RateLimiter.try_acquire() }
+}
+
+test "test_rate_limiter_clone_shares_state" {
+    provide { std.sys.Clock.Test, RateLimiter.Live(RateLimitConfig.per_second(10)) } {
+        drain_bucket()
+        assert !RateLimiter.try_acquire()
+    }
+}
+
+test "available_tokens_count_the_time_since_the_last_request" {
+    provide { std.sys.Clock.Test, RateLimiter.Live(RateLimitConfig.per_second(1_000)) } {
+        for _ in 0..2_000 { assert RateLimiter.try_acquire() }
+        assert RateLimiter.available_tokens() == 0
+        std.sys.Clock.Test.advance(std.time.millis(20))
+        assert RateLimiter.available_tokens() == 20
+    }
+}
+
+test "the_highest_rate_does_not_overflow" {
+    provide { std.sys.Clock.Test, RateLimiter.Live(RateLimitConfig.per_second(std.u32.MAX)) } {
+        assert RateLimiter.available_tokens() == 8_589_934_590
+        assert RateLimiter.try_acquire()
+    }
+}

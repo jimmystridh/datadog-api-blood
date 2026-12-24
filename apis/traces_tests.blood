@@ -1,0 +1,46 @@
+namespace datadog.traces
+
+priv fn request(query: str, limit: i64) -> SearchRequest {
+    SearchRequest { data: SearchData { attributes: SearchAttributes {
+        filter: Filter { from: "now-15m", query: query.clone(), to: "now" },
+        page: .Some(Page { limit: .Some(limit) }),
+        sort: .Some("timestamp"),
+    } } }
+}
+
+test "test_span_search_request_serialization" {
+    assert std.json.encode(request("service:web", 25))
+        == r#"{"data":{"attributes":{"filter":{"from":"now-15m","query":"service:web","to":"now"},"page":{"limit":25},"sort":"timestamp"},"type":"search_request"}}"#
+}
+
+test "test_spans_api_search" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Post, 200, r#"{"data": [{"id": "span-1", "type": "spans", "attributes": {}}], "meta": {"page": {"after": "next"}}}"#)
+        let response = search_spans(request("service:test-service", 10))?
+        assert datadog.testkit.sent() == r#"POST /api/v2/spans/events/search {"data":{"attributes":{"filter":{"from":"now-15m","query":"service:test-service","to":"now"},"page":{"limit":10},"sort":"timestamp"},"type":"search_request"}}"#
+        assert response.data is .Some(spans) && spans.len() == 1
+    }
+}
+
+test "test_traces_api_list_services" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 200, r#"{"data": {"type": "services_list", "attributes": {"services": ["api-service", "web-service", "database"]}}}"#)
+        let services = list_services("prod")?
+        assert datadog.testkit.sent() == "GET /api/v2/apm/services?filter%5Benv%5D=prod"
+        assert services.data == std.json.Value.parse(r#"{"type": "services_list", "attributes": {"services": ["api-service", "web-service", "database"]}}"#)?
+    }
+}
+
+test "service dependencies are a map from caller to callees" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 200, r#"{"web": {"calls": ["api", "db"]}, "api": {"calls": []}}"#)
+        let dependencies = get_service_dependencies("prod", .Some("region:eu"), .Some(10), .Some(20))?
+        assert dependencies.get("web")? == Dependency { calls: ["api", "db"] }
+        assert dependencies.len() == 2
+        let _ = get_service_dependencies("prod", .None, .None, .None)?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v1/service_dependencies?env=prod&primary_tag=region%3Aeu&start=10&end=20",
+            "GET /api/v1/service_dependencies?env=prod",
+        ], "\n")
+    }
+}

@@ -1,0 +1,66 @@
+namespace datadog
+
+test "test_timestamp_secs_now" {
+    provide { std.sys.Clock.Test } {
+        std.sys.Clock.Test.advance(std.time.seconds(1_700_000_000))
+        std.sys.Clock.Test.advance(std.time.millis(1_234))
+        assert TimestampSecs.now().value == 1_700_000_001
+        assert TimestampMillis.now().value == 1_700_000_001_234
+        assert TimestampNanos.now().value == 1_700_000_001_234_000_000
+    }
+}
+
+test "test_timestamp_secs_from_millis" {
+    assert TimestampMillis { value: 1_234_567_890_123 }.to_secs().value == 1_234_567_890
+}
+
+test "test_timestamp_secs_as_millis" {
+    assert TimestampSecs { value: 1_234_567_890 }.to_millis().value == 1_234_567_890_000
+}
+
+test "test_timestamp_secs_ago" {
+    provide { std.sys.Clock.Test } {
+        std.sys.Clock.Test.advance(std.time.seconds(1_700_000_000))
+        let now = TimestampSecs.now().value
+        assert now - TimestampSecs.seconds_ago(5).value == 5
+        assert now - TimestampSecs.minutes_ago(2).value == 120
+        assert now - TimestampSecs.hours_ago(1).value == 3_600
+        assert now - TimestampSecs.days_ago(2).value == 172_800
+    }
+}
+
+test "test_timestamp_millis_to_secs" {
+    assert TimestampMillis { value: 1_234_567_890_123 }.to_secs() == TimestampSecs { value: 1_234_567_890 }
+}
+
+test "test_timestamp_nanos_conversions" {
+    let ns = TimestampNanos { value: 1_234_567_890_123_456_789 }
+    assert ns.to_secs().value == 1_234_567_890
+    assert ns.to_millis().value == 1_234_567_890_123
+}
+
+test "test_timestamp_secs_serialization" {
+    let ts = TimestampSecs { value: 1_234_567_890 }
+    assert std.json.encode(ts) == "1234567890"
+    assert std.json.decode<TimestampSecs>("1234567890")? == ts
+}
+
+test "test_timestamp_from_i64" {
+    assert TimestampSecs { value: 1_234_567_890 }.value == 1_234_567_890
+    assert TimestampSecs.from_duration(std.time.millis(2_999)).value == 2
+}
+
+test "test_timestamp_display" {
+    assert "${TimestampSecs { value: 1_234_567_890 }}" == "1234567890"
+    assert "${TimestampMillis { value: -5 }}" == "-5"
+    assert "${TimestampNanos { value: 0 }}" == "0"
+}
+
+test "test_timestamp_ordering" {
+    assert TimestampSecs { value: 1_000 } < TimestampSecs { value: 2_000 }
+}
+
+test "test_timestamp_into_i64" {
+    let value: i64 = TimestampSecs { value: 1_234_567_890 }.value
+    assert value == 1_234_567_890
+}

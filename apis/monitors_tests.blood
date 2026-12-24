@@ -1,0 +1,329 @@
+namespace datadog.monitors
+
+test "test_monitors_api_list" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 200, """
+            [{"id": 12345, "name": "Test Monitor", "type": "metric alert", "query": "avg:system.cpu.user{*} > 80", "overall_state": "OK"}]
+            """)
+        let monitors = list()?
+        assert datadog.testkit.sent() == "GET /api/v1/monitor"
+        assert monitors.len() == 1
+        assert monitors[0] == Monitor {
+            id: .Some(12_345),
+            name: .Some("Test Monitor"),
+            kind: .Some("metric alert"),
+            query: .Some("avg:system.cpu.user{*} > 80"),
+            overall_state: .Some("OK"),
+        }
+    }
+}
+
+test "test_monitors_api_list_with_page_size" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 200, "[]")
+        assert list_with_page_size(50)?.is_empty()
+        assert datadog.testkit.sent() == "GET /api/v1/monitor?page_size=50"
+    }
+}
+
+test "test_monitors_api_get" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 200, """
+            {"id": 12345, "name": "Test Monitor", "type": "metric alert", "query": "avg:system.cpu.user{*} > 80", "overall_state": "Alert"}
+            """)
+        let monitor = get(12_345)?
+        assert datadog.testkit.sent() == "GET /api/v1/monitor/12345"
+        assert monitor.id == .Some(12_345)
+        assert monitor.overall_state == .Some("Alert")
+    }
+}
+
+priv const GROUPED: str = """
+    {"id": 12345, "name": "Grouped Monitor", "type": "service check", "overall_state": "Alert",
+     "options": {"notify_no_data": false, "timeout_h": null, "notify_by": ["env", "database_instance"], "future": {"a": [1]}},
+     "state": {"groups": {
+        "env:prod,database_instance:old": {"name": "env:prod,database_instance:old", "status": "Alert", "last_triggered_ts": 1788301551},
+        "env:prod,database_instance:new": {"name": "env:prod,database_instance:new", "status": "OK", "future": 1}}},
+     "matching_downtimes": [{"id": 999, "scope": ["env:prod,database_instance:old"]}],
+     "draft_status": "published"}
+    """
+
+test "test_monitors_api_get_with_group_states_and_downtimes" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 200, GROUPED)
+        let monitor = get_with_details(12_345, Details { group_states: .Some("all"), with_downtimes: .Some(true) })?
+        assert datadog.testkit.sent() == "GET /api/v1/monitor/12345?group_states=all&with_downtimes=true"
+        let .Some(state) = monitor.state else { assert false; return }
+        let .Some(groups) = state.groups else { assert false; return }
+        assert groups.len() == 2
+        assert groups.get("env:prod,database_instance:old")?.status == .Some("Alert")
+        let .Some(downtimes) = monitor.matching_downtimes else { assert false; return }
+        assert downtimes[0].get_view("id") is .Some(id) && id.as_i64() == .Some(999)
+        let .Some(options) = monitor.options else { assert false; return }
+        assert options.notify_by == .Some(["env", "database_instance"])
+        assert monitor.additional.get_view("draft_status") is .Some(status) && status.as_str() == .Some("published")
+    }
+}
+
+test "a monitor written again keeps the members without a field" {
+    let monitor = std.json.decode<Monitor>(GROUPED)?
+    let again = std.json.encode(monitor)
+    // `timeout_h` was null, which reads as no value and is left out.
+    assert datadog.testkit.same_json(again, GROUPED.replace("\"timeout_h\": null, ", ""))
+    assert std.json.decode<Monitor>(again)? == monitor
+}
+
+test "a member of the wrong type names itself" {
+    assert (try std.json.decode<Monitor>(r#"{"id": 1, "options": {"thresholds": {"critical": "high"}}}"#)) is .Err(bad)
+        && bad.field == .Some("options")
+    assert (try std.json.decode<Thresholds>(r#"{"critical": "high"}"#)) is .Err(bad) && bad.field == .Some("critical")
+    assert (try std.json.decode<Thresholds>("[]")) is .Err
+}
+
+test "test_monitors_api_create" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Post, 200, """
+            {"id": 99999, "name": "New Monitor", "type": "metric alert", "query": "avg:system.cpu.user{*} > 90", "message": "CPU is high!"}
+            """)
+        let monitor = create(CreateRequest {
+            name: "New Monitor",
+            kind: "metric alert",
+            query: "avg:system.cpu.user{*} > 90",
+            message: .Some("CPU is high!"),
+        })?
+        assert datadog.testkit.sent() == r#"POST /api/v1/monitor {"name":"New Monitor","type":"metric alert","query":"avg:system.cpu.user{*} > 90","message":"CPU is high!"}"#
+        assert monitor.id == .Some(99_999)
+        assert monitor.name == .Some("New Monitor")
+    }
+}
+
+test "a new monitor sends the options that are set" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Post, 200, "{}")
+        let silenced: Map<str, Option<i64>> = Map.new()
+        silenced.insert("*", .None)
+        let _ = create(CreateRequest {
+            name: "N",
+            kind: "metric alert",
+            query: "q",
+            tags: .Some(["env:prod"]),
+            options: .Some(Options {
+                thresholds: .Some(Thresholds { critical: .Some(90.0), warning: .Some(0.5) }),
+                notify_no_data: .Some(false),
+                silenced: .Some(silenced),
+            }),
+        })?
+        assert datadog.testkit.sent() == r#"POST /api/v1/monitor {"name":"N","type":"metric alert","query":"q","tags":["env:prod"],"options":{"thresholds":{"critical":90.0,"warning":0.5},"notify_no_data":false,"silenced":{"*":null}}}"#
+    }
+}
+
+test "test_monitors_api_update" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Put, 200, """
+            {"id": 12345, "name": "Updated Monitor", "type": "metric alert", "query": "avg:system.cpu.user{*} > 95"}
+            """)
+        let monitor = update(12_345, UpdateRequest {
+            name: .Some("Updated Monitor"),
+            query: .Some("avg:system.cpu.user{*} > 95"),
+        })?
+        assert datadog.testkit.sent() == r#"PUT /api/v1/monitor/12345 {"name":"Updated Monitor","query":"avg:system.cpu.user{*} > 95"}"#
+        assert monitor.name == .Some("Updated Monitor")
+    }
+}
+
+test "monitor_option_patch_preserves_routing_and_unspecified_settings" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 200, """
+            {"id":12345, "tags":["env:prod"], "options":{
+                "require_full_window":true,"renotify_interval":60,"new_group_delay":300,
+                "notify_no_data":false,"unknown_future_option":{"enabled":true},
+                "thresholds":{"critical":0.85,"warning":0.68,"warning_recovery":0.6}}}
+            """)
+        datadog.testkit.answer(.Put, 200, r#"{"id":12345}"#)
+        let _ = update(12_345, UpdateRequest {
+            options: .Some(Options { thresholds: .Some(Thresholds { critical: .Some(0.9) }) }),
+        })?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v1/monitor/12345",
+            r#"PUT /api/v1/monitor/12345 {"options":{"require_full_window":true,"renotify_interval":60,"new_group_delay":300,"notify_no_data":false,"unknown_future_option":{"enabled":true},"thresholds":{"critical":0.9,"warning":0.68,"warning_recovery":0.6}}}"#,
+        ], "\n")
+    }
+}
+
+test "monitor_update_clears_requested_option_paths_and_keeps_the_rest" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 200, """
+            {"id":12345, "options":{
+                "renotify_interval":60,"on_missing_data":"resolve","renotify_statuses":["alert"],
+                "thresholds":{"critical":4,"warning":2}}}
+            """)
+        datadog.testkit.answer(.Put, 200, r#"{"id":12345}"#)
+        let changes = UpdateRequest {
+            options: .Some(Options { thresholds: .Some(Thresholds { critical_recovery: .Some(2.0) }) }),
+        }
+        let _ = update_clearing(12_345, changes, ["thresholds.warning"])?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v1/monitor/12345",
+            r#"PUT /api/v1/monitor/12345 {"options":{"renotify_interval":60,"on_missing_data":"resolve","renotify_statuses":["alert"],"thresholds":{"critical":4,"critical_recovery":2.0}}}"#,
+        ], "\n")
+    }
+}
+
+test "monitor_update_can_clear_options_without_other_changes" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 200, r#"{"id":12345, "options":{"renotify_interval":60,"thresholds":{"critical":4,"warning":2}}}"#)
+        datadog.testkit.answer(.Put, 200, r#"{"id":12345}"#)
+        let _ = update_clearing(12_345, UpdateRequest {}, ["thresholds.warning", "no.such.path", "renotify_interval.deeper"])?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v1/monitor/12345",
+            r#"PUT /api/v1/monitor/12345 {"options":{"renotify_interval":60,"thresholds":{"critical":4}}}"#,
+        ], "\n")
+    }
+}
+
+test "a change of options is not sent when the current ones cannot be read" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        for monitor in [r#"{"id":1}"#, r#"{"id":1,"options":null}"#, r#"{"id":1,"options":[]}"#] {
+            http.ClientStubCtrl.clear_routes()
+            datadog.testkit.answer(.Get, 200, monitor)
+            let result = try update(1, UpdateRequest { options: .Some(Options {}) })
+            assert result is .Err(error) && error == datadog.Error.InvalidResponse { message: "Monitor response is missing options" }
+        }
+        http.ClientStubCtrl.clear_routes()
+        datadog.testkit.answer(.Get, 404, "gone")
+        assert (try update_clearing(1, UpdateRequest {}, ["locked"])) is .Err(.Api { status: 404, .. })
+        assert datadog.testkit.sent().replace("GET /api/v1/monitor/1", "").trim().is_empty()
+    }
+}
+
+test "monitor_update_keeps_a_mute_without_an_end" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 200, r#"{"options":{"future":1,"thresholds":"odd","silenced":{"env:a":5}}}"#)
+        datadog.testkit.answer(.Put, 200, "{}")
+        let silenced: Map<str, Option<i64>> = Map.new()
+        silenced.insert("env:b", .None)
+        let additional: Map<str, std.json.Value> = Map.new()
+        additional.insert("future", .Null)
+        let _ = update(7, UpdateRequest {
+            options: .Some(Options { thresholds: .Some(Thresholds { ok: .Some(1.5) }), silenced: .Some(silenced), additional }),
+        })?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v1/monitor/7",
+            r#"PUT /api/v1/monitor/7 {"options":{"future":1,"thresholds":{"ok":1.5},"silenced":{"env:a":5,"env:b":null}}}"#,
+        ], "\n")
+    }
+}
+
+test "test_monitors_api_resolve_exact_group" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Post, 200, r#"[{"id": 12345, "name": "SQL connection", "type": "service check", "overall_state": "OK"}]"#)
+        let monitors = resolve_group(12_345, "database_instance:old.example,env:prod")?
+        assert datadog.testkit.sent() == r#"POST /monitor/bulk_resolve {"resolve":[{"12345":"database_instance:old.example,env:prod"}]}"#
+        assert monitors.len() == 1
+        assert monitors[0].id == .Some(12_345)
+        assert monitors[0].overall_state == .Some("OK")
+    }
+}
+
+test "test_monitors_api_delete" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Delete, 200, r#"{"deleted_monitor_id": 12345}"#)
+        delete(12_345)?
+        assert datadog.testkit.sent() == "DELETE /api/v1/monitor/12345"
+    }
+}
+
+test "a search sends its page and order, and reads counts and results" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 200, """
+            {"counts": {"muted": [{"count": 3, "name": false}], "status": [{"count": 2, "name": "OK"}], "tag": [], "type": [{"count": 1, "name": "metric alert"}]},
+             "metadata": {"page": 0, "page_count": 1, "per_page": 30, "total_count": 1},
+             "monitors": [{"id": 7, "name": "CPU", "type": "metric alert", "status": "OK", "creator": {"handle": "ops"}, "notifications": [{"handle": "a", "name": "b"}], "unknown": {}}]}
+            """)
+        let found = search(Search { query: "type:metric status:alert", page: .Some(0), per_page: .Some(30), sort: .Some("name,asc") })?
+        let _ = search(Search { query: "" })?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v1/monitor/search?query=type%3Ametric+status%3Aalert&page=0&per_page=30&sort=name%2Casc",
+            "GET /api/v1/monitor/search?query=",
+        ], "\n")
+        let .Some(monitors) = found.monitors else { assert false; return }
+        assert monitors[0].kind == .Some("metric alert")
+        assert monitors[0].creator == .Some(datadog.Creator { handle: .Some("ops") })
+        assert found.metadata == .Some(SearchMetadata { page: .Some(0), page_count: .Some(1), per_page: .Some(30), total_count: .Some(1) })
+        let .Some(counts) = found.counts else { assert false; return }
+        assert counts.muted == .Some([SearchFacet { count: .Some(3), name: .Some(datadog.json.bool(false)) }])
+        assert counts.kinds == .Some([SearchFacet { count: .Some(1), name: .Some(datadog.json.text("metric alert")) }])
+    }
+}
+
+priv fn failure(status: u16, reason: str) -> datadog.Error needs { datadog.Client, http.ClientStubCtrl } {
+    http.ClientStubCtrl.set_default_reply(.Some(.Ok { status, body: std.bytes.of_str("{\"errors\": [\"$reason\"]}") }))
+    let .Err(error) = try list() else { return .Config { message: "the request succeeded" } }
+    error
+}
+
+test "test_monitors_api_not_found" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 404, r#"{"errors": ["Monitor not found"]}"#)
+        let .Err(error) = try get(99_999) else { assert false; return }
+        assert error.is_not_found() && error.is_client_error() && !error.is_retryable()
+        assert datadog.testkit.sent() == "GET /api/v1/monitor/99999"
+    }
+}
+
+test "test_monitors_api_unauthorized" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        let error = failure(401, "Unauthorized")
+        assert error.is_unauthorized() && !error.is_retryable()
+    }
+}
+
+test "test_monitors_api_rate_limited" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        let error = failure(429, "Too many requests")
+        assert error.is_rate_limited() && error.is_retryable()
+    }
+}
+
+test "test_server_error_is_retryable" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        let error = failure(503, "Service Unavailable")
+        assert error.is_server_error() && error.is_retryable()
+        assert error.status_code() == .Some(503)
+    }
+}
+
+test "test_forbidden_error" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        let error = failure(403, "Forbidden: insufficient permissions")
+        assert error.is_client_error() && !error.is_retryable()
+        assert error.status_code() == .Some(403)
+    }
+}
+
+test "test_bad_request_error" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Post, 400, r#"{"errors": ["Invalid query syntax"]}"#)
+        let .Err(error) = try create(CreateRequest { name: "Test", kind: "metric alert", query: "invalid query" }) else { assert false; return }
+        assert datadog.testkit.sent() == r#"POST /api/v1/monitor {"name":"Test","type":"metric alert","query":"invalid query"}"#
+        assert error.is_client_error()
+        assert error.status_code() == .Some(400)
+    }
+}
+
+test "monitor_create_leaves_out_unset_fields_and_options" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Post, 200, r#"{"id": 1}"#)
+        let silenced: Map<str, Option<i64>> = Map.new()
+        silenced.insert("*", .None)
+        let _ = create(CreateRequest {
+            name: "CPU",
+            kind: "metric alert",
+            query: "avg:cpu{*} > 4",
+            options: .Some(Options { thresholds: .Some(Thresholds { critical: .Some(4.0) }), silenced: .Some(silenced) }),
+        })?
+        let body = r#"{"name":"CPU","type":"metric alert","query":"avg:cpu{*} > 4","options":{"thresholds":{"critical":4},"silenced":{"*":null}}}"#
+        let line = datadog.testkit.sent()
+        assert line.starts_with("POST /api/v1/monitor ") && datadog.testkit.same_json(line["POST /api/v1/monitor ".len()..line.len()], body)
+    }
+}

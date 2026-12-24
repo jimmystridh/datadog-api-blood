@@ -1,0 +1,49 @@
+/// What each metric costs and keeps: tags, volumes, cardinality, tag configurations (Metrics without
+/// Limits), and derived metrics.
+namespace datadog.metrics_config
+
+priv const METRICS: str = "/api/v2/metrics"
+priv const DERIVED_METRICS: str = "/api/v2/metrics/derived-metrics"
+
+pub fn list_tags(metric_name: str, query: datadog.Query) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.get_with_query(metric_path(metric_name, "all-tags")?, query)?
+}
+
+pub fn get_volumes(metric_name: str, query: datadog.Query) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.get_with_query(metric_path(metric_name, "volumes")?, query)?
+}
+
+pub fn get_tag_cardinalities(metric_name: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(metric_path(metric_name, "tag-cardinalities")?)? }
+
+/// How many series a metric would have with the tags in `query`'s `filter[groups]`.
+pub fn estimate_output_series(metric_name: str, query: datadog.Query) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.get_with_query(metric_path(metric_name, "estimate")?, query)?
+}
+
+pub fn get_tag_configuration(metric_name: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(metric_path(metric_name, "tags")?)? }
+
+pub fn create_tag_configuration(metric_name: str, attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.post(metric_path(metric_name, "tags")?, datadog.json_api_update("manage_tags", metric_name, attributes)?)?
+}
+
+pub fn update_tag_configuration(metric_name: str, attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.patch(metric_path(metric_name, "tags")?, datadog.json_api_update("manage_tags", metric_name, attributes)?)?
+}
+
+pub fn delete_tag_configuration(metric_name: str) needs { datadog.Client } fails { datadog.Error } { datadog.Client.delete(metric_path(metric_name, "tags")?)? }
+
+pub fn get_derived_metric(metric_name: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(datadog.endpoint(DERIVED_METRICS, metric_name)?)? }
+
+pub fn create_derived_metric(metric_name: str, attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.post(DERIVED_METRICS, datadog.json_api_update("derived_metrics", metric_name, attributes)?)?
+}
+
+pub fn update_derived_metric(metric_name: str, attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.put(datadog.endpoint(DERIVED_METRICS, metric_name)?, datadog.json_api_update("derived_metrics", metric_name, attributes)?)?
+}
+
+pub fn delete_derived_metric(metric_name: str) needs { datadog.Client } fails { datadog.Error } { datadog.Client.delete(datadog.endpoint(DERIVED_METRICS, metric_name)?)? }
+
+priv fn metric_path(metric_name: str, resource: str) -> str fails { datadog.Error } {
+    "${datadog.endpoint(METRICS, metric_name)?}/$resource"
+}

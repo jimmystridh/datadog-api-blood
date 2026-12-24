@@ -1,0 +1,55 @@
+/// Logs: search and aggregation.
+namespace datadog.logs
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct SearchRequest {
+    pub filter: Filter,
+    @std.Json(omit_empty: true) pub page: Option<Page> = .None,
+    /// `timestamp` or `-timestamp`.
+    @std.Json(omit_empty: true) pub sort: Option<str> = .None,
+}
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct Filter {
+    pub query: str,
+    pub from: str,
+    pub to: str,
+}
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct Page {
+    @std.Json(omit_empty: true) pub limit: Option<i64> = .None,
+    @std.Json(omit_empty: true) pub cursor: Option<str> = .None,
+}
+
+@derive(std.Eq, std.Json)
+pub struct SearchResponse {
+    pub data: Option<Vec<Entry>> = .None,
+    pub meta: Option<Meta> = .None,
+}
+
+@derive(std.Eq, std.Json)
+pub struct Entry {
+    pub id: Option<str> = .None,
+    pub attributes: Option<std.json.Value> = .None,
+}
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct Meta { pub page: Option<PageInfo> = .None }
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct PageInfo {
+    /// The cursor of the next page.
+    pub after: Option<str> = .None,
+}
+
+pub fn search(request: SearchRequest) -> SearchResponse needs { datadog.Client } fails { datadog.Error } { datadog.Client.post_search("/api/v2/logs/events/search", request)? }
+
+/// Counts, sums or groups logs. No `indexes` means all of them.
+pub fn aggregate(aggregation: datadog.EventAggregation, indexes: Vec<str>) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    let body = aggregation.to_body()?
+    if !indexes.is_empty() {
+        body = datadog.json.with(body, ["filter", "indexes"], datadog.json.list([datadog.json.text(index) for index in indexes]))
+    }
+    datadog.Client.post_search("/api/v2/logs/analytics/aggregate", body)?
+}

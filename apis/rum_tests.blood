@@ -1,0 +1,70 @@
+namespace datadog.rum
+
+test "RUM events are searched and aggregated" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let _ = search_events(datadog.EventSearch { query: "@type:error", from: "now-1h", to: "now", limit: 5 })?
+        let _ = aggregate_events(datadog.EventAggregation { query: "@type:view", from: "now-1h", to: "now" })?
+        let _ = list_applications()?
+        assert datadog.testkit.sent() == std.text.join([
+            r#"POST /api/v2/rum/events/search {"filter":{"query":"@type:error","from":"now-1h","to":"now"},"page":{"limit":5},"sort":"-timestamp"}"#,
+            r#"POST /api/v2/rum/analytics/aggregate {"filter":{"query":"@type:view","from":"now-1h","to":"now"},"compute":[{"aggregation":"count"}],"group_by":[]}"#,
+            "GET /api/v2/rum/applications",
+        ], "\n")
+    }
+}
+
+test "RUM operations are managed" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let attributes = datadog.json.object([("name", datadog.json.text("checkout"))])
+        let _ = search_operations(datadog.Query.single("query", "checkout"))?
+        let _ = create_operation(attributes)?
+        let _ = update_operation("o1", attributes)?
+        delete_operation("o1")?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v2/rum/operations/search?query=checkout",
+            r#"POST /api/v2/rum/operations {"data":{"type":"operations","attributes":{"name":"checkout"}}}"#,
+            r#"PUT /api/v2/rum/operations/o1 {"data":{"type":"operations","id":"o1","attributes":{"name":"checkout"}}}"#,
+            "DELETE /api/v2/rum/operations/o1",
+        ], "\n")
+    }
+}
+
+test "RUM metrics are managed" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let attributes = datadog.json.object([("event_type", datadog.json.text("session"))])
+        let _ = list_metrics()?
+        let _ = get_metric("rum.sessions")?
+        let _ = create_metric("rum.sessions", attributes)?
+        let _ = update_metric("rum.sessions", datadog.json.object([("group_by", datadog.json.list([]))]))?
+        delete_metric("rum.sessions")?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v2/rum/config/metrics",
+            "GET /api/v2/rum/config/metrics/rum.sessions",
+            r#"POST /api/v2/rum/config/metrics {"data":{"type":"rum_metrics","id":"rum.sessions","attributes":{"event_type":"session"}}}"#,
+            r#"PATCH /api/v2/rum/config/metrics/rum.sessions {"data":{"type":"rum_metrics","id":"rum.sessions","attributes":{"group_by":[]}}}"#,
+            "DELETE /api/v2/rum/config/metrics/rum.sessions",
+        ], "\n")
+    }
+}
+
+test "RUM retention filters are managed and ordered" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let attributes = datadog.json.object([("sample_rate", datadog.json.int(50))])
+        let _ = list_retention_filters("a1")?
+        let _ = create_retention_filter("a1", attributes)?
+        let _ = update_retention_filter("a1", "f1", attributes)?
+        delete_retention_filter("a1", "f1")?
+        let _ = reorder_retention_filters("a1", ["f2", "f1"])?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v2/rum/applications/a1/retention_filters",
+            r#"POST /api/v2/rum/applications/a1/retention_filters {"data":{"type":"retention_filters","attributes":{"sample_rate":50}}}"#,
+            r#"PATCH /api/v2/rum/applications/a1/retention_filters/f1 {"data":{"type":"retention_filters","id":"f1","attributes":{"sample_rate":50}}}"#,
+            "DELETE /api/v2/rum/applications/a1/retention_filters/f1",
+            r#"PATCH /api/v2/rum/applications/a1/relationships/retention_filters {"data":[{"id":"f2","type":"retention_filters"},{"id":"f1","type":"retention_filters"}]}"#,
+        ], "\n")
+    }
+}

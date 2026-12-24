@@ -1,0 +1,16 @@
+namespace datadog.slos
+
+test "test_slos_api_list" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 200, """
+            {"data": [{"id": "slo-001", "name": "API Availability", "description": "99.9% uptime", "tags": ["service:api"],
+                "thresholds": [{"target": 99.9, "timeframe": "30d"}]}]}
+            """)
+        let response = list()?
+        assert datadog.testkit.sent() == "GET /api/v1/slo"
+        let .Some(slos) = response.data else { assert false; return }
+        assert slos.len() == 1
+        assert slos[0].name == .Some("API Availability")
+        assert slos[0].thresholds == .Some([Threshold { target: .Some(99.9), timeframe: .Some("30d") }])
+    }
+}

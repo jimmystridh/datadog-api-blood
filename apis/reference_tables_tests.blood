@@ -1,0 +1,38 @@
+namespace datadog.reference_tables
+
+test "tables are listed, read and created" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let _ = list(datadog.Query.single("filter[table_name][contains]", "team"))?
+        let _ = get("t1")?
+        let _ = create(datadog.json.object([("table_name", datadog.json.text("teams"))]))?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v2/reference-tables/tables?filter%5Btable_name%5D%5Bcontains%5D=team",
+            "GET /api/v2/reference-tables/tables/t1",
+            r#"POST /api/v2/reference-tables/tables {"data":{"type":"reference_table","attributes":{"table_name":"teams"}}}"#,
+        ], "\n")
+    }
+}
+
+test "rows are listed, read by their IDs and written" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let _ = list_rows("t1", datadog.Query.single("page[limit]", "10"))?
+        let _ = get_rows("t1", ["a", "b c"])?
+        let _ = upsert_rows("t1", [Row { id: "a", values: datadog.json.object([("owner", datadog.json.text("ops"))]) }])?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v2/reference-tables/tables/t1/rows/list?page%5Blimit%5D=10",
+            "GET /api/v2/reference-tables/tables/t1/rows?row_id=a&row_id=b+c",
+            r#"POST /api/v2/reference-tables/tables/t1/rows {"data":[{"id":"a","type":"row","attributes":{"values":{"owner":"ops"}}}]}"#,
+        ], "\n")
+    }
+}
+
+test "reference_table_rows_need_values" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        assert (try get_rows("t1", [])) is .Err(.Config { .. })
+        assert (try upsert_rows("t1", [])) is .Err(.Config { .. })
+        assert (try upsert_rows("t1", [Row { id: "a", values: .Null }])) is .Err(.Config { message }) && message == "values of a row must be a JSON object"
+        assert datadog.testkit.sent() == ""
+    }
+}

@@ -1,0 +1,22 @@
+/// Network devices and their interfaces, and what Cloud Network Monitoring sees between hosts.
+namespace datadog.network
+
+priv const DEVICES: str = "/api/v2/ndm/devices"
+
+/// What Cloud Network Monitoring aggregates.
+@derive(Copy, std.Eq, std.Show)
+pub enum Aggregate { Connections, Dns }
+
+pub fn list_devices(query: datadog.Query) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get_with_query(DEVICES, query)? }
+
+pub fn get_device(device_id: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(datadog.endpoint(DEVICES, device_id)?)? }
+
+pub fn list_interfaces(query: datadog.Query) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get_with_query("/api/v2/ndm/interfaces", query)? }
+
+pub fn aggregate(kind: Aggregate, query: datadog.Query) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    let path = match kind {
+        .Connections => "/api/v2/network/connections/aggregate",
+        .Dns => "/api/v2/network/dns/aggregate",
+    }
+    datadog.Client.get_with_query(path, query)?
+}

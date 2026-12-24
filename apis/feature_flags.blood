@@ -1,0 +1,31 @@
+/// Feature flags, their environments, and who gets which variant in each.
+namespace datadog.feature_flags
+
+priv const FLAGS: str = "/api/v2/feature-flags"
+
+pub fn list(query: datadog.Query) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get_with_query(FLAGS, query)? }
+
+pub fn get(flag_id: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(datadog.endpoint(FLAGS, flag_id)?)? }
+
+pub fn create(attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.post(FLAGS, datadog.json_api_document("feature-flags", attributes)?)? }
+
+pub fn list_environments(query: datadog.Query) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get_with_query("$FLAGS/environments", query)? }
+
+/// Replaces all allocations of a flag in one environment.
+pub fn update_allocations(flag_id: str, environment_id: str, allocations: Vec<std.json.Value>) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    let data: Vec<std.json.Value> = []
+    for allocation in allocations {
+        datadog.require_object(allocation, "allocation")?
+        data.push(datadog.json.object([("type", datadog.json.text("allocations")), ("attributes", allocation.clone())]))
+    }
+    datadog.Client.put("${flag_environment(flag_id, environment_id)?}/allocations", datadog.json.object([("data", datadog.json.list(move data))]))?
+}
+
+pub fn set_environment_enabled(flag_id: str, environment_id: str, is_enabled: bool) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    let action = if is_enabled { "enable" } else { "disable" }
+    datadog.Client.post("${flag_environment(flag_id, environment_id)?}/$action", datadog.json.object([]))?
+}
+
+priv fn flag_environment(flag_id: str, environment_id: str) -> str fails { datadog.Error } {
+    datadog.endpoint("${datadog.endpoint(FLAGS, flag_id)?}/environments", environment_id)?
+}

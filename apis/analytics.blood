@@ -1,0 +1,46 @@
+/// DDSQL, Product Analytics, and Cloud Cost recommendations.
+namespace datadog.analytics
+
+/// One value per group, or a value per group and time.
+@derive(Copy, std.Eq, std.Show)
+pub enum Shape { Scalar, Timeseries }
+
+/// Runs a DDSQL query over the time from `from_ms` to `to_ms` in Unix milliseconds. A query that is
+/// still running answers with an ID for [[fetch_ddsql]].
+pub fn run_ddsql(query: str, from_ms: i64, to_ms: i64, row_limit: Option<u32>) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    if query.trim().is_empty() { fail datadog.Error.Config { message: "DDSQL query must not be empty" } }
+    if to_ms <= from_ms { fail datadog.Error.Config { message: "DDSQL time window requires from < to" } }
+    let attributes: Vec<(str, std.json.Value)> = [
+        ("query", datadog.json.text(query)),
+        ("time", datadog.json.object([("from_timestamp", datadog.json.int(from_ms)), ("to_timestamp", datadog.json.int(to_ms))])),
+    ]
+    if row_limit is .Some(limit) { attributes.push(("row_limit", datadog.json.int(limit.to_i64()))) }
+    datadog.Client.post_search(
+        "/api/v2/ddsql/query/tabular", datadog.json_api_document("ddsql_query_request", datadog.json.object(move attributes))?,
+    )?
+}
+
+/// The results of a DDSQL query that was still running.
+pub fn fetch_ddsql(query_id: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    let attributes = datadog.json.object([("query_id", datadog.json.text(query_id))])
+    datadog.Client.post_search("/api/v2/ddsql/query/tabular/fetch", datadog.json_api_document("ddsql_query_fetch_request", attributes)?)?
+}
+
+/// Runs a Product Analytics query as Datadog's API spells it, over Unix milliseconds.
+pub fn query_product_analytics(shape: Shape, query: std.json.Value, from_ms: i64, to_ms: i64) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.require_object(query, "Product Analytics query")?
+    let path = match shape {
+        .Scalar => "/api/v2/product-analytics/analytics/scalar",
+        .Timeseries => "/api/v2/product-analytics/analytics/timeseries",
+    }
+    let attributes = datadog.json.object([("query", query.clone()), ("from", datadog.json.int(from_ms)), ("to", datadog.json.int(to_ms))])
+    datadog.Client.post_search(path, datadog.json_api_document("formula_analytics_extended_request", attributes)?)?
+}
+
+pub fn search_cost_recommendations(filter: Option<str>, query: datadog.Query) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    let attributes: Vec<(str, std.json.Value)> = []
+    if filter is .Some(text) { attributes.push(("filter", datadog.json.text(text))) }
+    datadog.Client.post_search_with_query(
+        "/api/v2/cost/recommendations", query, datadog.json_api_document("recommendations_filter", datadog.json.object(move attributes))?,
+    )?
+}

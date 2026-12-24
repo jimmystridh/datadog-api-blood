@@ -1,0 +1,21 @@
+/// Observability Pipelines: list, check, create, change and delete.
+namespace datadog.observability_pipelines
+
+priv const PIPELINES: str = "/api/v2/obs-pipelines/pipelines"
+
+pub fn list(query: datadog.Query) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get_with_query(PIPELINES, query)? }
+
+pub fn get(pipeline_id: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(datadog.endpoint(PIPELINES, pipeline_id)?)? }
+
+/// Checks a definition, `{"name", "config"}`, without deploying it.
+pub fn validate(attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.post_search("$PIPELINES/validate", datadog.json_api_document("pipelines", attributes)?)?
+}
+
+pub fn create(attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.post(PIPELINES, datadog.json_api_document("pipelines", attributes)?)? }
+
+pub fn update(pipeline_id: str, attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.put(datadog.endpoint(PIPELINES, pipeline_id)?, datadog.json_api_update("pipelines", pipeline_id, attributes)?)?
+}
+
+pub fn delete(pipeline_id: str) needs { datadog.Client } fails { datadog.Error } { datadog.Client.delete(datadog.endpoint(PIPELINES, pipeline_id)?)? }

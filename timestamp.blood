@@ -1,0 +1,66 @@
+/// Unix timestamps whose types keep seconds, milliseconds and nanoseconds apart.
+namespace datadog
+
+/// Seconds since the Unix epoch: what most endpoints take for a time range.
+@derive(Copy, std.Eq, std.Ord, std.Hash, std.Json)
+@std.Json(transparent: true)
+pub struct TimestampSecs { pub value: i64 }
+
+/// Milliseconds since the Unix epoch.
+@derive(Copy, std.Eq, std.Ord, std.Hash, std.Json)
+@std.Json(transparent: true)
+pub struct TimestampMillis { pub value: i64 }
+
+/// Nanoseconds since the Unix epoch: what span times use.
+@derive(Copy, std.Eq, std.Ord, std.Hash, std.Json)
+@std.Json(transparent: true)
+pub struct TimestampNanos { pub value: i64 }
+
+pub fn TimestampSecs.now() -> TimestampSecs needs { std.sys.Clock } { TimestampNanos.now().to_secs() }
+
+pub fn TimestampSecs.seconds_ago(seconds: i64) -> TimestampSecs needs { std.sys.Clock } {
+    TimestampSecs { value: TimestampSecs.now().value - seconds }
+}
+
+pub fn TimestampSecs.minutes_ago(minutes: i64) -> TimestampSecs needs { std.sys.Clock } {
+    TimestampSecs.seconds_ago(minutes * 60)
+}
+
+pub fn TimestampSecs.hours_ago(hours: i64) -> TimestampSecs needs { std.sys.Clock } {
+    TimestampSecs.seconds_ago(hours * 3_600)
+}
+
+pub fn TimestampSecs.days_ago(days: i64) -> TimestampSecs needs { std.sys.Clock } {
+    TimestampSecs.seconds_ago(days * 86_400)
+}
+
+/// `d` counted from the epoch, without its fraction of a second.
+pub fn TimestampSecs.from_duration(d: std.time.Duration) -> TimestampSecs {
+    TimestampSecs { value: d.ns / 1_000_000_000 }
+}
+
+pub fn TimestampSecs.to_millis(t: TimestampSecs) -> TimestampMillis { TimestampMillis { value: t.value * 1_000 } }
+
+pub fn TimestampMillis.now() -> TimestampMillis needs { std.sys.Clock } { TimestampNanos.now().to_millis() }
+
+pub fn TimestampMillis.to_secs(t: TimestampMillis) -> TimestampSecs { TimestampSecs { value: t.value / 1_000 } }
+
+pub fn TimestampNanos.now() -> TimestampNanos needs { std.sys.Clock } {
+    TimestampNanos { value: std.sys.Clock.wall().ns }
+}
+
+pub fn TimestampNanos.to_secs(t: TimestampNanos) -> TimestampSecs { TimestampSecs { value: t.value / 1_000_000_000 } }
+
+pub fn TimestampNanos.to_millis(t: TimestampNanos) -> TimestampMillis { TimestampMillis { value: t.value / 1_000_000 } }
+
+impl std.Show for TimestampSecs {
+    fn show(x: Self, mut s: str) { std.text.push_i64(mut s, x.value) }
+}
+
+impl std.Show for TimestampMillis {
+    fn show(x: Self, mut s: str) { std.text.push_i64(mut s, x.value) }
+}
+
+impl std.Show for TimestampNanos {
+    fn show(x: Self, mut s: str) { std.text.push_i64(mut s, x.value) }
+}

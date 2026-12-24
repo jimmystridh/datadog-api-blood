@@ -1,0 +1,10 @@
+/// Typed client for the Datadog API, ported from the Rust crate `datadog-api`.
+Package {
+    name: "datadog"
+    version: "0.2.0"
+    deps: [
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "ratelimit", source: .Blood, caps: [] }
+    ]
+    test_deps: [Dep { name: "verify", source: .Blood }]
+}

@@ -1,0 +1,439 @@
+/// Monitors: list, search, read, create, change, resolve and delete.
+namespace datadog.monitors
+
+priv const MONITORS: str = "/api/v1/monitor"
+/// Not in Datadog's public API contract.
+priv const BULK_RESOLVE: str = "/monitor/bulk_resolve"
+
+/// A monitor. Members this package has no field for are kept in `additional`.
+@derive(std.Eq)
+pub struct Monitor {
+    pub id: Option<i64> = .None,
+    pub name: Option<str> = .None,
+    pub kind: Option<str> = .None,
+    pub query: Option<str> = .None,
+    pub message: Option<str> = .None,
+    pub tags: Option<Vec<str>> = .None,
+    pub options: Option<Options> = .None,
+    pub overall_state: Option<str> = .None,
+    pub overall_state_modified: Option<str> = .None,
+    pub state: Option<State> = .None,
+    pub matching_downtimes: Option<Vec<std.json.Value>> = .None,
+    pub created: Option<str> = .None,
+    pub modified: Option<str> = .None,
+    pub creator: Option<datadog.Creator> = .None,
+    pub additional: Map<str, std.json.Value> = Map.new(),
+}
+
+/// How a monitor evaluates and notifies. In an [[update]], `.None` keeps the current setting.
+@derive(std.Eq)
+pub struct Options {
+    pub thresholds: Option<Thresholds> = .None,
+    pub notify_no_data: Option<bool> = .None,
+    pub no_data_timeframe: Option<i64> = .None,
+    pub timeout_h: Option<i64> = .None,
+    pub group_retention_duration: Option<str> = .None,
+    pub on_missing_data: Option<str> = .None,
+    pub evaluation_delay: Option<i64> = .None,
+    pub renotify_interval: Option<i64> = .None,
+    pub renotify_occurrences: Option<i64> = .None,
+    pub renotify_statuses: Option<Vec<str>> = .None,
+    pub escalation_message: Option<str> = .None,
+    pub include_tags: Option<bool> = .None,
+    pub require_full_window: Option<bool> = .None,
+    pub new_group_delay: Option<i64> = .None,
+    pub new_host_delay: Option<i64> = .None,
+    pub notify_audit: Option<bool> = .None,
+    pub notify_by: Option<Vec<str>> = .None,
+    pub notification_preset_name: Option<str> = .None,
+    pub locked: Option<bool> = .None,
+    /// Muted scopes with the time each mute ends; `.None` as the time mutes without end.
+    pub silenced: Option<Map<str, Option<i64>>> = .None,
+    pub additional: Map<str, std.json.Value> = Map.new(),
+}
+
+@derive(std.Eq)
+pub struct Thresholds {
+    pub critical: Option<f64> = .None,
+    pub warning: Option<f64> = .None,
+    pub ok: Option<f64> = .None,
+    pub critical_recovery: Option<f64> = .None,
+    pub warning_recovery: Option<f64> = .None,
+    pub additional: Map<str, std.json.Value> = Map.new(),
+}
+
+@derive(std.Eq)
+pub struct State {
+    pub groups: Option<Map<str, StateGroup>> = .None,
+    pub additional: Map<str, std.json.Value> = Map.new(),
+}
+
+@derive(std.Eq)
+pub struct StateGroup {
+    pub name: Option<str> = .None,
+    pub status: Option<str> = .None,
+    pub last_triggered_ts: Option<i64> = .None,
+    pub last_notified_ts: Option<i64> = .None,
+    pub last_nodata_ts: Option<i64> = .None,
+    pub last_resolved_ts: Option<i64> = .None,
+    pub additional: Map<str, std.json.Value> = Map.new(),
+}
+
+@derive(std.Eq, std.Json)
+pub struct CreateRequest {
+    pub name: str,
+    @std.Json(rename: "type") pub kind: str,
+    pub query: str,
+    @std.Json(omit_empty: true) pub message: Option<str> = .None,
+    @std.Json(omit_empty: true) pub tags: Option<Vec<str>> = .None,
+    @std.Json(omit_empty: true) pub options: Option<Options> = .None,
+}
+
+/// What to change in a monitor; `.None` keeps what is there.
+@derive(std.Eq, std.Json)
+pub struct UpdateRequest {
+    @std.Json(omit_empty: true) pub name: Option<str> = .None,
+    @std.Json(omit_empty: true) pub query: Option<str> = .None,
+    @std.Json(omit_empty: true) pub message: Option<str> = .None,
+    @std.Json(omit_empty: true) pub tags: Option<Vec<str>> = .None,
+    @std.Json(omit_empty: true) pub options: Option<Options> = .None,
+}
+
+/// What a monitor is returned with besides its definition.
+@derive(std.Eq, std.Show)
+pub struct Details {
+    /// Group states to include, comma-separated: `all`, or `alert,no data`.
+    pub group_states: Option<str> = .None,
+    /// Whether to include the active downtimes that match the monitor.
+    pub with_downtimes: Option<bool> = .None,
+}
+
+@derive(std.Eq, std.Show)
+pub struct Search {
+    pub query: str,
+    pub page: Option<i64> = .None,
+    pub per_page: Option<i64> = .None,
+    /// Such as `name,asc`.
+    pub sort: Option<str> = .None,
+}
+
+@derive(std.Eq, std.Json)
+pub struct SearchResponse {
+    pub counts: Option<SearchCounts> = .None,
+    pub metadata: Option<SearchMetadata> = .None,
+    pub monitors: Option<Vec<SearchResult>> = .None,
+}
+
+@derive(std.Eq, std.Json)
+pub struct SearchCounts {
+    pub muted: Option<Vec<SearchFacet>> = .None,
+    pub status: Option<Vec<SearchFacet>> = .None,
+    @std.Json(rename: "tag") pub tags: Option<Vec<SearchFacet>> = .None,
+    @std.Json(rename: "type") pub kinds: Option<Vec<SearchFacet>> = .None,
+}
+
+@derive(std.Eq, std.Json)
+pub struct SearchFacet {
+    pub count: Option<i64> = .None,
+    /// Text for most facets, a bool for `muted`.
+    pub name: Option<std.json.Value> = .None,
+}
+
+@derive(Copy, std.Eq, std.Json, std.Show)
+pub struct SearchMetadata {
+    pub page: Option<i64> = .None,
+    pub page_count: Option<i64> = .None,
+    pub per_page: Option<i64> = .None,
+    pub total_count: Option<i64> = .None,
+}
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct SearchResult {
+    pub classification: Option<str> = .None,
+    pub creator: Option<datadog.Creator> = .None,
+    pub id: Option<i64> = .None,
+    pub last_triggered_ts: Option<i64> = .None,
+    pub metrics: Option<Vec<str>> = .None,
+    pub name: Option<str> = .None,
+    pub notifications: Option<Vec<SearchNotification>> = .None,
+    pub org_id: Option<i64> = .None,
+    pub quality_issues: Option<Vec<str>> = .None,
+    pub query: Option<str> = .None,
+    pub scopes: Option<Vec<str>> = .None,
+    pub status: Option<str> = .None,
+    pub tags: Option<Vec<str>> = .None,
+    @std.Json(rename: "type") pub kind: Option<str> = .None,
+}
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct SearchNotification {
+    pub handle: Option<str> = .None,
+    pub name: Option<str> = .None,
+}
+
+pub fn list() -> Vec<Monitor> needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(MONITORS)? }
+
+pub fn list_with_page_size(page_size: i64) -> Vec<Monitor> needs { datadog.Client } fails { datadog.Error } {
+    let query = datadog.Query.new()
+    query.push_show("page_size", page_size)
+    datadog.Client.get_with_query(MONITORS, query)?
+}
+
+pub fn search(search: Search) -> SearchResponse needs { datadog.Client } fails { datadog.Error } {
+    let query = datadog.Query.new()
+    query.push("query", search.query)
+    query.push_some("page", search.page)
+    query.push_some("per_page", search.per_page)
+    query.push_some("sort", search.sort)
+    datadog.Client.get_with_query("$MONITORS/search", query)?
+}
+
+pub fn get(monitor_id: i64) -> Monitor needs { datadog.Client } fails { datadog.Error } {
+    get_with_details(monitor_id, Details {})?
+}
+
+pub fn get_with_details(monitor_id: i64, details: Details) -> Monitor needs { datadog.Client } fails { datadog.Error } {
+    let query = datadog.Query.new()
+    query.push_some("group_states", details.group_states)
+    query.push_some("with_downtimes", details.with_downtimes)
+    datadog.Client.get_with_query("$MONITORS/$monitor_id", query)?
+}
+
+pub fn create(monitor: CreateRequest) -> Monitor needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.post(MONITORS, monitor)?
+}
+
+/// Changes what `update` names and keeps everything else, each option by itself. Datadog replaces
+/// all options at once, so a change of options reads the monitor first.
+pub fn update(monitor_id: i64, update: UpdateRequest) -> Monitor needs { datadog.Client } fails { datadog.Error } {
+    update_clearing(monitor_id, update, [])?
+}
+
+/// Does what [[update]] does and then removes the options in `clear_options`, such as
+/// `thresholds.warning`. A path that is not there is not an error.
+pub fn update_clearing(monitor_id: i64, update: UpdateRequest, clear_options: Vec<str>) -> Monitor
+    needs { datadog.Client } fails { datadog.Error }
+{
+    let endpoint = "$MONITORS/$monitor_id"
+    let body: Map<str, std.json.Value> = datadog.json.typed(datadog.json.tree(update)?)?
+    if update.options.is_some() || !clear_options.is_empty() {
+        let options = current_options(datadog.Client.get(endpoint)?)?
+        if update.options is .Some(changes) {
+            merge_options(mut options, datadog.json.typed(datadog.json.tree(changes)?)?, false)
+        }
+        for path in clear_options { remove_option(mut options, path.split(".")) }
+        body.insert("options", datadog.json.from_members(options))
+    }
+    datadog.Client.put(endpoint, body)?
+}
+
+/// Marks one group of a monitor as resolved. The endpoint is a legacy one outside Datadog's public
+/// contract: use it only for groups whose source has stopped reporting.
+pub fn resolve_group(monitor_id: i64, group_name: str) -> Vec<Monitor> needs { datadog.Client } fails { datadog.Error } {
+    let groups: Vec<std.json.Value> = [datadog.json.object([("$monitor_id", datadog.json.text(group_name))])]
+    datadog.Client.post(BULK_RESOLVE, datadog.json.object([("resolve", datadog.json.list(move groups))]))?
+}
+
+pub fn delete(monitor_id: i64) needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.delete("$MONITORS/$monitor_id")?
+}
+
+priv fn current_options(monitor: Map<str, std.json.Value>) -> Map<str, std.json.Value> fails { datadog.Error } {
+    if monitor.get_view("options") is .Some(options) && datadog.json.members(options) is .Some(members) { return members }
+    fail datadog.Error.InvalidResponse { message: "Monitor response is missing options" }
+}
+
+/// Lays `changes` over `options`, object by object. `null` keeps what is there, except where it
+/// is a value of its own: the end of a mute.
+priv fn merge_options(mut options: Map<str, std.json.Value>, changes: Map<str, std.json.Value>, is_null_a_value: bool) {
+    for name in changes.keys_view() {
+        let .Some(change) = changes.get_view(name) else { continue }
+        if change.is_null() && !is_null_a_value { continue }
+        if datadog.json.members(change) is .Some(nested_changes) {
+            let nested: Map<str, std.json.Value> = Map.new()
+            if options.get_view(name) is .Some(current) && datadog.json.members(current) is .Some(members) { nested = members }
+            merge_options(mut nested, nested_changes, name == "silenced")
+            options.insert(name.clone(), datadog.json.from_members(nested))
+        } else {
+            options.insert(name.clone(), change.to_owned())
+        }
+    }
+}
+
+priv fn remove_option(mut options: Map<str, std.json.Value>, path: [str]) {
+    if path.len == 1 {
+        let _ = options.shift_remove(path[0])
+        return
+    }
+    let .Some(child) = options.get_view(path[0]) else { return }
+    let .Some(nested) = datadog.json.members(child) else { return }
+    remove_option(mut nested, path[1..path.len])
+    options.insert(path[0].clone(), datadog.json.from_members(nested))
+}
+
+impl std.Json for Monitor {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        let w = datadog.json.ObjectWriter.begin(mut out, mut at)
+        w.some_field("id", x.id, mut out, mut at)
+        w.some_field("name", x.name, mut out, mut at)
+        w.some_field("type", x.kind, mut out, mut at)
+        w.some_field("query", x.query, mut out, mut at)
+        w.some_field("message", x.message, mut out, mut at)
+        w.some_field("tags", x.tags, mut out, mut at)
+        w.some_field("options", x.options, mut out, mut at)
+        w.some_field("overall_state", x.overall_state, mut out, mut at)
+        w.some_field("overall_state_modified", x.overall_state_modified, mut out, mut at)
+        w.some_field("state", x.state, mut out, mut at)
+        w.some_field("matching_downtimes", x.matching_downtimes, mut out, mut at)
+        w.some_field("created", x.created, mut out, mut at)
+        w.some_field("modified", x.modified, mut out, mut at)
+        w.some_field("creator", x.creator, mut out, mut at)
+        w.finish(x.additional, mut out, mut at)
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } { std.Json.from_json_at(bytes, mut at, 0)? }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let fields = datadog.json.Fields.read(bytes, mut at, depth)?
+        Monitor {
+            id: fields.take("id")?,
+            name: fields.take("name")?,
+            kind: fields.take("type")?,
+            query: fields.take("query")?,
+            message: fields.take("message")?,
+            tags: fields.take("tags")?,
+            options: fields.take("options")?,
+            overall_state: fields.take("overall_state")?,
+            overall_state_modified: fields.take("overall_state_modified")?,
+            state: fields.take("state")?,
+            matching_downtimes: fields.take("matching_downtimes")?,
+            created: fields.take("created")?,
+            modified: fields.take("modified")?,
+            creator: fields.take("creator")?,
+            additional: fields.into_rest(),
+        }
+    }
+    fn absent() -> Self fails { std.json.Bad } { datadog.json.missing_object()? }
+}
+
+impl std.Json for Options {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        let w = datadog.json.ObjectWriter.begin(mut out, mut at)
+        w.some_field("thresholds", x.thresholds, mut out, mut at)
+        w.some_field("notify_no_data", x.notify_no_data, mut out, mut at)
+        w.some_field("no_data_timeframe", x.no_data_timeframe, mut out, mut at)
+        w.some_field("timeout_h", x.timeout_h, mut out, mut at)
+        w.some_field("group_retention_duration", x.group_retention_duration, mut out, mut at)
+        w.some_field("on_missing_data", x.on_missing_data, mut out, mut at)
+        w.some_field("evaluation_delay", x.evaluation_delay, mut out, mut at)
+        w.some_field("renotify_interval", x.renotify_interval, mut out, mut at)
+        w.some_field("renotify_occurrences", x.renotify_occurrences, mut out, mut at)
+        w.some_field("renotify_statuses", x.renotify_statuses, mut out, mut at)
+        w.some_field("escalation_message", x.escalation_message, mut out, mut at)
+        w.some_field("include_tags", x.include_tags, mut out, mut at)
+        w.some_field("require_full_window", x.require_full_window, mut out, mut at)
+        w.some_field("new_group_delay", x.new_group_delay, mut out, mut at)
+        w.some_field("new_host_delay", x.new_host_delay, mut out, mut at)
+        w.some_field("notify_audit", x.notify_audit, mut out, mut at)
+        w.some_field("notify_by", x.notify_by, mut out, mut at)
+        w.some_field("notification_preset_name", x.notification_preset_name, mut out, mut at)
+        w.some_field("locked", x.locked, mut out, mut at)
+        w.some_field("silenced", x.silenced, mut out, mut at)
+        w.finish(x.additional, mut out, mut at)
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } { std.Json.from_json_at(bytes, mut at, 0)? }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let fields = datadog.json.Fields.read(bytes, mut at, depth)?
+        Options {
+            thresholds: fields.take("thresholds")?,
+            notify_no_data: fields.take("notify_no_data")?,
+            no_data_timeframe: fields.take("no_data_timeframe")?,
+            timeout_h: fields.take("timeout_h")?,
+            group_retention_duration: fields.take("group_retention_duration")?,
+            on_missing_data: fields.take("on_missing_data")?,
+            evaluation_delay: fields.take("evaluation_delay")?,
+            renotify_interval: fields.take("renotify_interval")?,
+            renotify_occurrences: fields.take("renotify_occurrences")?,
+            renotify_statuses: fields.take("renotify_statuses")?,
+            escalation_message: fields.take("escalation_message")?,
+            include_tags: fields.take("include_tags")?,
+            require_full_window: fields.take("require_full_window")?,
+            new_group_delay: fields.take("new_group_delay")?,
+            new_host_delay: fields.take("new_host_delay")?,
+            notify_audit: fields.take("notify_audit")?,
+            notify_by: fields.take("notify_by")?,
+            notification_preset_name: fields.take("notification_preset_name")?,
+            locked: fields.take("locked")?,
+            silenced: fields.take("silenced")?,
+            additional: fields.into_rest(),
+        }
+    }
+    fn absent() -> Self fails { std.json.Bad } { datadog.json.missing_object()? }
+}
+
+impl std.Json for Thresholds {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        let w = datadog.json.ObjectWriter.begin(mut out, mut at)
+        w.some_field("critical", x.critical, mut out, mut at)
+        w.some_field("warning", x.warning, mut out, mut at)
+        w.some_field("ok", x.ok, mut out, mut at)
+        w.some_field("critical_recovery", x.critical_recovery, mut out, mut at)
+        w.some_field("warning_recovery", x.warning_recovery, mut out, mut at)
+        w.finish(x.additional, mut out, mut at)
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } { std.Json.from_json_at(bytes, mut at, 0)? }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let fields = datadog.json.Fields.read(bytes, mut at, depth)?
+        Thresholds {
+            critical: fields.take("critical")?,
+            warning: fields.take("warning")?,
+            ok: fields.take("ok")?,
+            critical_recovery: fields.take("critical_recovery")?,
+            warning_recovery: fields.take("warning_recovery")?,
+            additional: fields.into_rest(),
+        }
+    }
+    fn absent() -> Self fails { std.json.Bad } { datadog.json.missing_object()? }
+}
+
+impl std.Json for State {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        let w = datadog.json.ObjectWriter.begin(mut out, mut at)
+        w.some_field("groups", x.groups, mut out, mut at)
+        w.finish(x.additional, mut out, mut at)
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } { std.Json.from_json_at(bytes, mut at, 0)? }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let fields = datadog.json.Fields.read(bytes, mut at, depth)?
+        State {
+            groups: fields.take("groups")?,
+            additional: fields.into_rest(),
+        }
+    }
+    fn absent() -> Self fails { std.json.Bad } { datadog.json.missing_object()? }
+}
+
+impl std.Json for StateGroup {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        let w = datadog.json.ObjectWriter.begin(mut out, mut at)
+        w.some_field("name", x.name, mut out, mut at)
+        w.some_field("status", x.status, mut out, mut at)
+        w.some_field("last_triggered_ts", x.last_triggered_ts, mut out, mut at)
+        w.some_field("last_notified_ts", x.last_notified_ts, mut out, mut at)
+        w.some_field("last_nodata_ts", x.last_nodata_ts, mut out, mut at)
+        w.some_field("last_resolved_ts", x.last_resolved_ts, mut out, mut at)
+        w.finish(x.additional, mut out, mut at)
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } { std.Json.from_json_at(bytes, mut at, 0)? }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let fields = datadog.json.Fields.read(bytes, mut at, depth)?
+        StateGroup {
+            name: fields.take("name")?,
+            status: fields.take("status")?,
+            last_triggered_ts: fields.take("last_triggered_ts")?,
+            last_notified_ts: fields.take("last_notified_ts")?,
+            last_nodata_ts: fields.take("last_nodata_ts")?,
+            last_resolved_ts: fields.take("last_resolved_ts")?,
+            additional: fields.into_rest(),
+        }
+    }
+    fn absent() -> Self fails { std.json.Bad } { datadog.json.missing_object()? }
+}

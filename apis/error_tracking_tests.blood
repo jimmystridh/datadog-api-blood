@@ -1,0 +1,31 @@
+namespace datadog.error_tracking
+
+test "issues are searched with the filters that are set" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let _ = search(Search { query: " ", from_ms: 1, to_ms: 2 })?
+        let _ = search(Search { query: "service:web", from_ms: 1, to_ms: 2, track: .Some("trace"), persona: .Some("BACKEND"), order_by: .Some("TOTAL_COUNT") })?
+        assert datadog.testkit.sent() == std.text.join([
+            r#"POST /api/v2/error-tracking/issues/search?include=issue {"data":{"type":"search_request","attributes":{"query":"*","from":1,"to":2}}}"#,
+            r#"POST /api/v2/error-tracking/issues/search?include=issue {"data":{"type":"search_request","attributes":{"query":"service:web","from":1,"to":2,"track":"trace","persona":"BACKEND","order_by":"TOTAL_COUNT"}}}"#,
+        ], "\n")
+        assert (try search(Search { from_ms: 2, to_ms: 2 })) is .Err(.Config { .. })
+        assert datadog.testkit.sent() == ""
+    }
+}
+
+test "an issue is read, resolved and assigned" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let _ = get("i1")?
+        let _ = update_state("i1", "RESOLVED")?
+        let _ = update_assignee("i1", "u1")?
+        remove_assignee("i1")?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v2/error-tracking/issues/i1",
+            r#"PUT /api/v2/error-tracking/issues/i1/state {"data":{"type":"error_tracking_issue","id":"i1","attributes":{"state":"RESOLVED"}}}"#,
+            r#"PUT /api/v2/error-tracking/issues/i1/assignee {"data":{"id":"u1","type":"assignee"}}"#,
+            "DELETE /api/v2/error-tracking/issues/i1/assignee",
+        ], "\n")
+    }
+}

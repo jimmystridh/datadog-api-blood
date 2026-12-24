@@ -1,0 +1,38 @@
+namespace datadog.workflows
+
+test "workflows are managed" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let attributes = datadog.json.object([("name", datadog.json.text("Restart"))])
+        let _ = list(datadog.Query.single("limit", "5"))?
+        let _ = get("w1")?
+        let _ = create(attributes)?
+        let _ = update("w1", attributes)?
+        delete("w1")?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v2/workflows?limit=5",
+            "GET /api/v2/workflows/w1",
+            r#"POST /api/v2/workflows {"data":{"type":"workflows","attributes":{"name":"Restart"}}}"#,
+            r#"PATCH /api/v2/workflows/w1 {"data":{"type":"workflows","id":"w1","attributes":{"name":"Restart"}}}"#,
+            "DELETE /api/v2/workflows/w1",
+        ], "\n")
+    }
+}
+
+test "a workflow is run, followed and cancelled" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let _ = execute("w1", datadog.json.object([("host", datadog.json.text("web-1"))]))?
+        let _ = list_instances("w1", datadog.Query.single("page[size]", "5"))?
+        let _ = get_instance("w1", "r1")?
+        let _ = cancel_instance("w1", "r1")?
+        assert datadog.testkit.sent() == std.text.join([
+            r#"POST /api/v2/workflows/w1/instances {"meta":{"payload":{"host":"web-1"}}}"#,
+            "GET /api/v2/workflows/w1/instances?page%5Bsize%5D=5",
+            "GET /api/v2/workflows/w1/instances/r1",
+            "PUT /api/v2/workflows/w1/instances/r1/cancel {}",
+        ], "\n")
+        assert (try execute("w1", .Null)) is .Err(.Config { .. })
+        assert datadog.testkit.sent() == ""
+    }
+}

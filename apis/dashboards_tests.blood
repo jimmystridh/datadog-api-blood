@@ -1,0 +1,96 @@
+namespace datadog.dashboards
+
+test "test_dashboards_api_list" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 200, """
+            {"dashboards": [{"id": "abc-123", "title": "Test Dashboard", "layout_type": "ordered"},
+                            {"id": "def-456", "title": "Another Dashboard", "layout_type": "free"}]}
+            """)
+        let list = list()?
+        assert datadog.testkit.sent() == "GET /api/v1/dashboard"
+        let .Some(dashboards) = list.dashboards else { assert false; return }
+        assert dashboards.len() == 2
+        assert dashboards[0].id == .Some("abc-123")
+    }
+}
+
+test "test_dashboards_api_get" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 200, """
+            {"id": "abc-123", "title": "Test Dashboard", "layout_type": "ordered",
+             "widgets": [{"id": 1, "definition": {"type": "note", "content": "Hello"}}]}
+            """)
+        let dashboard = get("abc-123")?
+        assert datadog.testkit.sent() == "GET /api/v1/dashboard/abc-123"
+        assert dashboard.id() == .Some("abc-123")
+        assert dashboard.title() == .Some("Test Dashboard")
+        assert dashboard.widget_count() == 1
+        let typed: Dashboard = dashboard.typed()?
+        let note = datadog.widgets.Note { content: "Hello" }
+        assert typed.widgets == .Some([datadog.widgets.Widget { id: .Some(1), definition: .Note(note) }])
+    }
+}
+
+test "test_dashboards_api_create" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Post, 200, r#"{"id": "new-dash-123", "title": "New Dashboard", "layout_type": "ordered"}"#)
+        let created = create(datadog.DashboardDocument.new("New Dashboard", "ordered", [], .None)?)?
+        assert datadog.testkit.sent() == r#"POST /api/v1/dashboard {"title":"New Dashboard","layout_type":"ordered","widgets":[],"description":null}"#
+        assert created.id() == .Some("new-dash-123")
+    }
+}
+
+test "test_dashboards_api_update" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Put, 200, r#"{"id": "abc-123", "title": "Updated Dashboard", "layout_type": "ordered"}"#)
+        let updated = update("abc-123", datadog.DashboardDocument.new("Updated Dashboard", "ordered", [], .Some("Why"))?)?
+        assert datadog.testkit.sent() == r#"PUT /api/v1/dashboard/abc-123 {"title":"Updated Dashboard","layout_type":"ordered","widgets":[],"description":"Why"}"#
+        assert updated.title() == .Some("Updated Dashboard")
+    }
+}
+
+test "test_dashboards_api_delete" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Delete, 200, r#"{"deleted_dashboard_id": "abc-123"}"#)
+        delete("abc-123")?
+        assert datadog.testkit.sent() == "DELETE /api/v1/dashboard/abc-123"
+    }
+}
+
+test "a dashboard is changed without losing what this package does not know" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 200, r#"{"id":"a/b","title":"Old","widgets":[],"reflow_type":"auto","future":{"x":1},"url":"/d"}"#)
+        datadog.testkit.answer(.Put, 200, "{}")
+        let dashboard = get("a/b")?
+        dashboard.apply_patch(datadog.DashboardPatch { title: .Some("New") })?
+        let _ = update("a/b", dashboard.into_update_payload())?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v1/dashboard/a%2Fb",
+            r#"PUT /api/v1/dashboard/a%2Fb {"title":"New","widgets":[],"reflow_type":"auto","future":{"x":1}}"#,
+        ], "\n")
+    }
+}
+
+test "ids_are_encoded_in_dashboard_metric_and_synthetics_paths" {
+    let document = std.json.decode<datadog.DashboardDocument>("{}")?
+    let api_test = std.json.decode<datadog.SyntheticsTestDocument>(r#"{"type":"api"}"#)?
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let id = "a/b?c"
+        let _ = get(id)?
+        let _ = update(id, document)?
+        delete(id)?
+        let _ = datadog.metrics.get_metadata(id)?
+        let _ = datadog.synthetics.get(id)?
+        let _ = datadog.synthetics.update(id, api_test)?
+        assert (try delete("")) is .Err(.Config { .. })
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v1/dashboard/a%2Fb%3Fc",
+            "PUT /api/v1/dashboard/a%2Fb%3Fc {}",
+            "DELETE /api/v1/dashboard/a%2Fb%3Fc",
+            "GET /api/v1/metrics/a%2Fb%3Fc",
+            "GET /api/v1/synthetics/tests/a%2Fb%3Fc",
+            r#"PUT /api/v1/synthetics/tests/api/a%2Fb%3Fc {"type":"api"}"#,
+        ], "\n")
+    }
+}

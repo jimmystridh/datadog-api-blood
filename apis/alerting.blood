@@ -1,0 +1,14 @@
+/// Checks a monitor before it exists, and searches monitor groups and SLOs.
+namespace datadog.alerting
+
+/// Checks a monitor definition without creating it. Datadog answers 400 with the reasons.
+pub fn validate_monitor(monitor: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.require_object(monitor, "monitor definition")?
+    datadog.Client.post_search("/api/v1/monitor/validate", monitor)?
+}
+
+pub fn search_monitor_groups(query: datadog.Query) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.get_with_query("/api/v1/monitor/groups/search", query)?
+}
+
+pub fn search_slos(query: datadog.Query) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get_with_query("/api/v1/slo/search", query)? }

@@ -1,0 +1,98 @@
+/// Log pipelines, indexes and archives, and the order in which each kind is evaluated.
+namespace datadog.logs_config
+
+priv const PIPELINES: str = "/api/v1/logs/config/pipelines"
+priv const PIPELINE_ORDER: str = "/api/v1/logs/config/pipeline-order"
+priv const INDEXES: str = "/api/v1/logs/config/indexes"
+priv const INDEX_ORDER: str = "/api/v1/logs/config/index-order"
+priv const ARCHIVES: str = "/api/v2/logs/config/archives"
+priv const ARCHIVE_ORDER: str = "/api/v2/logs/config/archive-order"
+
+pub fn list_pipelines() -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(PIPELINES)? }
+
+pub fn get_pipeline(pipeline_id: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(datadog.endpoint(PIPELINES, pipeline_id)?)? }
+
+pub fn create_pipeline(pipeline: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.require_object(pipeline, "pipeline definition")?
+    datadog.Client.post(PIPELINES, pipeline)?
+}
+
+pub fn update_pipeline(pipeline_id: str, pipeline: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.require_object(pipeline, "pipeline definition")?
+    datadog.Client.put(datadog.endpoint(PIPELINES, pipeline_id)?, pipeline)?
+}
+
+pub fn delete_pipeline(pipeline_id: str) needs { datadog.Client } fails { datadog.Error } { datadog.Client.delete(datadog.endpoint(PIPELINES, pipeline_id)?)? }
+
+/// Moves a pipeline to `position`, counted from zero. The others keep their order.
+pub fn move_pipeline(pipeline_id: str, position: u64) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    let ids = reposition(datadog.Client.get(PIPELINE_ORDER)?, ["pipeline_ids"], pipeline_id, position, "pipeline")?
+    datadog.Client.put(PIPELINE_ORDER, datadog.json.object([("pipeline_ids", datadog.json.tree(ids)?)]))?
+}
+
+pub fn list_indexes() -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(INDEXES)? }
+
+pub fn get_index(name: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(datadog.endpoint(INDEXES, name)?)? }
+
+pub fn create_index(index: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.require_object(index, "index definition")?
+    datadog.Client.post(INDEXES, index)?
+}
+
+pub fn update_index(name: str, index: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.require_object(index, "index definition")?
+    datadog.Client.put(datadog.endpoint(INDEXES, name)?, index)?
+}
+
+pub fn delete_index(name: str) needs { datadog.Client } fails { datadog.Error } { datadog.Client.delete(datadog.endpoint(INDEXES, name)?)? }
+
+/// Moves an index to `position`, counted from zero. A log goes to the first index that takes it.
+pub fn move_index(name: str, position: u64) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    let names = reposition(datadog.Client.get(INDEX_ORDER)?, ["index_names"], name, position, "index")?
+    datadog.Client.put(INDEX_ORDER, datadog.json.object([("index_names", datadog.json.tree(names)?)]))?
+}
+
+pub fn list_archives() -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(ARCHIVES)? }
+
+pub fn get_archive(archive_id: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(datadog.endpoint(ARCHIVES, archive_id)?)? }
+
+pub fn create_archive(attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.post(ARCHIVES, archive_document(attributes)?)? }
+
+pub fn update_archive(archive_id: str, attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.put(datadog.endpoint(ARCHIVES, archive_id)?, archive_document(attributes)?)?
+}
+
+pub fn delete_archive(archive_id: str) needs { datadog.Client } fails { datadog.Error } { datadog.Client.delete(datadog.endpoint(ARCHIVES, archive_id)?)? }
+
+/// Moves an archive to `position`, counted from zero. A log goes to the first archive that takes it.
+pub fn move_archive(archive_id: str, position: u64) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    let ids = reposition(datadog.Client.get(ARCHIVE_ORDER)?, ["data", "attributes", "archive_ids"], archive_id, position, "archive")?
+    datadog.Client.put(ARCHIVE_ORDER, datadog.json_api_document("archive_order", datadog.json.object([("archive_ids", datadog.json.tree(ids)?)]))?)?
+}
+
+priv fn archive_document(attributes: std.json.Value) -> std.json.Value fails { datadog.Error } {
+    datadog.require_object(attributes, "archive attributes")?
+    datadog.json_api_document("archives", attributes)?
+}
+
+/// The IDs at `path` in `answer`, with `id` moved to `position`. An order that cannot be read in full
+/// is refused: Datadog takes only an order that names everything.
+priv fn reposition(answer: std.json.Value, path: [str], id: str, position: u64, kind: str) -> Vec<str> fails { datadog.Error } {
+    if path.len > 0 {
+        let child = answer.get(path[0]) catch { NotFound {} => .Null }
+        return reposition(child, path[1..path.len], id, position, kind)?
+    }
+    let ids: Vec<str> = datadog.json.typed(answer) catch {
+        _ => fail datadog.Error.InvalidResponse { message: "$kind order response is missing IDs" }
+    }
+    let unknown = datadog.Error.Config { message: "$kind '$id' is not in the current order" }
+    if !ids.contains(id) { fail unknown }
+    if position >= ids.len() {
+        fail datadog.Error.Config { message: "position must be between 0 and ${ids.len() - 1}" }
+    }
+    try {
+        let moved = ids.remove(ids.index_of(id)?)?
+        ids.insert(position, move moved)?
+    } catch { NotFound {} => fail unknown }
+    ids
+}

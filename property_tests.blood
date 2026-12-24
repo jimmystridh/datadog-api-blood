@@ -1,0 +1,126 @@
+/// The properties the Rust crate checks with proptest, over the same ranges.
+namespace datadog
+
+test "timestamp_secs_roundtrip" {
+    verify.property(seed: 1, trials: 100) { mut t =>
+        let ts = TimestampSecs { value: t.uint_span(946_684_800, 1_999_999_999).to_i64() }
+        (try std.json.decode<TimestampSecs>(std.json.encode(ts))) == .Ok(ts)
+    }
+}
+
+test "timestamp_millis_roundtrip" {
+    verify.property(seed: 2, trials: 100) { mut t =>
+        let ts = TimestampMillis { value: t.uint_span(946_684_800_000, 1_999_999_999_999).to_i64() }
+        (try std.json.decode<TimestampMillis>(std.json.encode(ts))) == .Ok(ts)
+    }
+}
+
+test "timestamp_nanos_roundtrip" {
+    verify.property(seed: 3, trials: 100) { mut t =>
+        let ts = TimestampNanos { value: t.uint_span(946_684_800_000_000_000, 1_999_999_999_999_999_999).to_i64() }
+        (try std.json.decode<TimestampNanos>(std.json.encode(ts))) == .Ok(ts)
+    }
+}
+
+test "retry_config_roundtrip" {
+    verify.property(seed: 4, trials: 100) { mut t =>
+        let config = RetryConfig {
+            max_retries: t.uint_span(0, 9).to_u32(),
+            initial_backoff_ms: t.uint_span(10, 999),
+            max_backoff_ms: t.uint_span(1_000, 59_999),
+            backoff_multiplier: t.uint_span(1_000, 4_999).to_f64() / 1_000.0,
+        }
+        (try std.json.decode<RetryConfig>(std.json.encode(config))) == .Ok(config)
+    }
+}
+
+test "http_config_roundtrip" {
+    verify.property(seed: 5, trials: 100) { mut t =>
+        let timeout = t.uint_span(1, 299)
+        let keepalive = t.uint_span(9, 299)
+        let config = HttpConfig {
+            timeout_secs: timeout,
+            pool_max_idle_per_host: t.uint_span(1, 99),
+            pool_idle_timeout_secs: t.uint_span(10, 599),
+            tcp_keepalive_secs: if keepalive == 9 { .None } else { .Some(keepalive) },
+            total_timeout_secs: timeout * 3,
+        }
+        (try std.json.decode<HttpConfig>(std.json.encode(config))) == .Ok(config)
+    }
+}
+
+test "cache_info_has_validators_property" {
+    verify.property(seed: 6, trials: 100) { mut t =>
+        let etag: Option<str> = if t.pick(2) == 1 { .Some("\"${t.draw<u64>()}\"") } else { .None }
+        let last_modified: Option<str> = if t.pick(2) == 1 { .Some("Wed, ${t.uint_span(10, 28)} Oct 2025") } else { .None }
+        let expected = etag.is_some() || last_modified.is_some()
+        CacheInfo { etag, last_modified }.has_validators() == expected
+    }
+}
+
+test "timestamp_from_into_roundtrip" {
+    verify.property(seed: 19, trials: 100) { mut t =>
+        let secs = t.uint_span(0, 1_999_999_999).to_i64()
+        TimestampSecs { value: secs }.value == secs
+    }
+}
+
+test "timestamp_millis_to_secs_preserves_value" {
+    verify.property(seed: 7, trials: 100) { mut t =>
+        let ms = t.uint_span(946_684_800_000, 1_999_999_999_999).to_i64()
+        TimestampMillis { value: ms }.to_secs().value == ms / 1_000
+    }
+}
+
+test "timestamp_secs_to_millis_multiplies" {
+    verify.property(seed: 8, trials: 100) { mut t =>
+        let secs = t.uint_span(946_684_800, 1_999_999_999).to_i64()
+        TimestampSecs { value: secs }.to_millis().value == secs * 1_000
+    }
+}
+
+test "timestamp_nanos_to_secs_divides" {
+    verify.property(seed: 9, trials: 100) { mut t =>
+        let nanos = t.uint_span(946_684_800_000_000_000, 1_999_999_999_999_999_999).to_i64()
+        TimestampNanos { value: nanos }.to_secs().value == nanos / 1_000_000_000
+    }
+}
+
+test "timestamp_nanos_to_millis_divides" {
+    verify.property(seed: 10, trials: 100) { mut t =>
+        let nanos = t.uint_span(946_684_800_000_000_000, 1_999_999_999_999_999_999).to_i64()
+        TimestampNanos { value: nanos }.to_millis().value == nanos / 1_000_000
+    }
+}
+
+test "numbered_page_roundtrip" {
+    verify.property(seed: 11, trials: 100) { mut t =>
+        let number = t.uint_span(1, 9_999).to_i64()
+        let size = t.uint_span(1, 100).to_i64()
+        let page = try NumberedPage.new(number, size)
+        page is .Ok(made) && made.number() == number && made.size() == size
+    }
+}
+
+test "timestamp_ordering_consistent" {
+    verify.property(seed: 12, trials: 100) { mut t =>
+        let a = t.uint_span(0, 999_999_999).to_i64()
+        let b = if t.pick(4) == 0 { a } else { t.uint_span(0, 999_999_999).to_i64() }
+        let (left, right) = (TimestampSecs { value: a }, TimestampSecs { value: b })
+        (left < right) == (a < b) && (left > right) == (a > b) && (left == right) == (a == b)
+    }
+}
+
+test "timestamp_secs_from_millis_truncates" {
+    assert TimestampMillis { value: 1_234_567_890_999 }.to_secs().value == 1_234_567_890
+}
+
+test "timestamp_ordering_works" {
+    let earlier = TimestampSecs { value: 1_000 }
+    let later = TimestampSecs { value: 2_000 }
+    assert earlier < later
+    assert later > earlier
+    assert earlier == TimestampSecs { value: 1_000 }
+}
+
+test "rate_limit_config_disabled_constructor" { assert !RateLimitConfig.disabled().enabled }

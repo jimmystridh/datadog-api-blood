@@ -1,0 +1,40 @@
+namespace datadog.infrastructure
+
+test "test_infrastructure_api_list_hosts" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 200, """
+            {"host_list": [{"id": 1, "name": "web-01.example.com", "up": true, "last_reported_time": 1700000000,
+                "meta": {"agent_version": "7.48.0", "cpuCores": 4, "platform": "linux"}}],
+             "total_matching": 1, "total_returned": 1}
+            """)
+        let response = list_hosts()?
+        assert datadog.testkit.sent() == "GET /api/v1/hosts"
+        let .Some(hosts) = response.host_list else { assert false; return }
+        assert hosts.len() == 1
+        assert hosts[0].name == .Some("web-01.example.com")
+        assert hosts[0].up == .Some(true)
+        assert hosts[0].meta == .Some(HostMeta { agent_version: .Some("7.48.0"), cpu_cores: .Some(4), platform: .Some("linux") })
+    }
+}
+
+test "the number of cores also reads as the Rust crate writes it" {
+    assert std.json.decode<HostMeta>(r#"{"cpu_cores": 8, "gohai": "{}"}"#)?.cpu_cores == .Some(8)
+}
+
+test "test_infrastructure_api_get_tags" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 200, r#"{"tags": {"env": ["production", "staging", "development"], "service": ["api", "web", "worker"]}}"#)
+        let response = get_tags(.None)?
+        assert datadog.testkit.sent() == "GET /api/v1/tags/hosts"
+        let .Some(tags) = response.tags else { assert false; return }
+        assert tags.contains("env") && tags.contains("service")
+    }
+}
+
+test "test_infrastructure_api_get_tags_with_source" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 200, r#"{"tags": {}}"#)
+        assert get_tags(.Some("chef"))?.tags is .Some(tags) && tags.is_empty()
+        assert datadog.testkit.sent() == "GET /api/v1/tags/hosts?source=chef"
+    }
+}

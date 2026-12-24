@@ -1,0 +1,54 @@
+/// Error Tracking: search issues, and change their state and assignee.
+namespace datadog.error_tracking
+
+priv const ISSUES: str = "/api/v2/error-tracking/issues"
+
+/// Which issues to find, over `from_ms` to `to_ms` in Unix milliseconds.
+@derive(std.Eq, std.Show)
+pub struct Search {
+    /// Datadog search syntax; blank finds everything.
+    pub query: str = "*",
+    pub from_ms: i64,
+    pub to_ms: i64,
+    /// `trace`, `logs` or `rum`.
+    pub track: Option<str> = .None,
+    /// `ALL`, `BROWSER`, `MOBILE` or `BACKEND`.
+    pub persona: Option<str> = .None,
+    /// `TOTAL_COUNT`, `FIRST_SEEN`, `IMPACTED_SESSIONS` or `PRIORITY`.
+    pub order_by: Option<str> = .None,
+}
+
+pub fn search(search: Search) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    if search.to_ms <= search.from_ms { fail datadog.Error.Config { message: "Error Tracking search requires from < to" } }
+    let attributes: Vec<(str, std.json.Value)> = [
+        ("query", datadog.json.text(if search.query.trim().is_empty() { "*" } else { search.query })),
+        ("from", datadog.json.int(search.from_ms)),
+        ("to", datadog.json.int(search.to_ms)),
+    ]
+    if search.track is .Some(track) { attributes.push(("track", datadog.json.text(track))) }
+    if search.persona is .Some(persona) { attributes.push(("persona", datadog.json.text(persona))) }
+    if search.order_by is .Some(order) { attributes.push(("order_by", datadog.json.text(order))) }
+    datadog.Client.post_search_with_query(
+        "$ISSUES/search",
+        datadog.Query.single("include", "issue"),
+        datadog.json_api_document("search_request", datadog.json.object(move attributes))?,
+    )?
+}
+
+pub fn get(issue_id: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(datadog.endpoint(ISSUES, issue_id)?)? }
+
+/// Sets the state: `OPEN`, `ACKNOWLEDGED`, `RESOLVED`, `IGNORED` or `EXCLUDED`.
+pub fn update_state(issue_id: str, state: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    let attributes = datadog.json.object([("state", datadog.json.text(state))])
+    datadog.Client.put(
+        "${datadog.endpoint(ISSUES, issue_id)?}/state",
+        datadog.json_api_update("error_tracking_issue", issue_id, attributes)?,
+    )?
+}
+
+pub fn update_assignee(issue_id: str, assignee_id: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    let assignee = datadog.json.object([("id", datadog.json.text(assignee_id)), ("type", datadog.json.text("assignee"))])
+    datadog.Client.put("${datadog.endpoint(ISSUES, issue_id)?}/assignee", datadog.json.object([("data", assignee)]))?
+}
+
+pub fn remove_assignee(issue_id: str) needs { datadog.Client } fails { datadog.Error } { datadog.Client.delete("${datadog.endpoint(ISSUES, issue_id)?}/assignee")? }

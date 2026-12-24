@@ -1,0 +1,164 @@
+namespace datadog
+
+test "test_config_new" {
+    let config = Config.new("test_api_key", "test_app_key")
+    assert config.api_key.eq_str("test_api_key")
+    assert config.app_key.eq_str("test_app_key")
+    assert config.site == "datadoghq.com"
+}
+
+test "test_config_with_site" {
+    assert testkit.config().with_site("datadoghq.eu").site == "datadoghq.eu"
+}
+
+test "test_supported_sites_validate" {
+    for site in SUPPORTED_SITES { testkit.config().with_site(site).validate_site()? }
+}
+
+test "every site has its own API host and app host" {
+    let hosts: Vec<(str, str, str)> = [
+        ("datadoghq.com", "https://api.datadoghq.com", "https://app.datadoghq.com"),
+        ("us3.datadoghq.com", "https://api.us3.datadoghq.com", "https://us3.datadoghq.com"),
+        ("us5.datadoghq.com", "https://api.us5.datadoghq.com", "https://us5.datadoghq.com"),
+        ("datadoghq.eu", "https://api.datadoghq.eu", "https://app.datadoghq.eu"),
+        ("ap1.datadoghq.com", "https://api.ap1.datadoghq.com", "https://ap1.datadoghq.com"),
+        ("ap2.datadoghq.com", "https://api.ap2.datadoghq.com", "https://ap2.datadoghq.com"),
+        ("uk1.datadoghq.com", "https://api.uk1.datadoghq.com", "https://uk1.datadoghq.com"),
+        ("ddog-gov.com", "https://api.ddog-gov.com", "https://app.ddog-gov.com"),
+        ("us2.ddog-gov.com", "https://api.us2.ddog-gov.com", "https://us2.ddog-gov.com"),
+    ]
+    assert hosts.len() == SUPPORTED_SITES.len
+    for (site, api_host, app_host) in hosts {
+        let config = testkit.config().with_site(site)
+        assert config.base_url() == api_host
+        assert config.app_base_url() == app_host
+    }
+}
+
+test "test_unknown_site_is_rejected" {
+    let refusal = try testkit.config().with_site("attacker.example").validate_site()
+    assert refusal is .Err(.Config { message }) && message.starts_with("Unsupported DD_SITE 'attacker.example'. Supported sites: datadoghq.com, us3.")
+}
+
+test "test_base_url_override_rejects_remote_plaintext_http" {
+    assert (try testkit.config().with_base_url("http://attacker.example").validate_site()) is .Err
+    assert (try testkit.config().with_base_url("http://127.0.0.1.attacker.example").validate_site()) is .Err
+    assert (try testkit.config().with_base_url("ftp://127.0.0.1").validate_site()) is .Err
+    assert (try testkit.config().with_base_url("not a url").validate_site()) is .Err
+}
+
+test "test_base_url_override_allows_loopback_http" {
+    let allowed = ["http://127.0.0.1:8080", "http://127.1.2.3", "http://LocalHost:9000", "http://[::1]:8080", "https://proxy.example"]
+    for base_url in allowed { testkit.config().with_base_url(base_url).validate_site()? }
+}
+
+test "an override replaces both hosts" {
+    let config = testkit.config().with_site("datadoghq.eu").with_base_url("https://proxy.example")
+    assert config.base_url() == "https://proxy.example"
+    assert config.app_base_url() == "https://proxy.example"
+}
+
+test "test_base_url_us1" { assert testkit.config().base_url() == "https://api.datadoghq.com" }
+
+test "test_base_url_eu" { assert testkit.config().with_site("datadoghq.eu").base_url() == "https://api.datadoghq.eu" }
+
+test "test_secret_debug_is_redacted" {
+    let config = testkit.config()
+    assert "${config.api_key}" == "<REDACTED>"
+}
+
+test "the text of a configuration shows neither the keys nor the override" {
+    let shown = "${testkit.config().with_base_url("https://user:hunter2@proxy.example")}"
+    assert !shown.contains("test_api_key") && !shown.contains("test_app_key") && !shown.contains("hunter2")
+    assert shown.contains("api_key: [REDACTED], app_key: [REDACTED], site: datadoghq.com")
+    assert shown.contains("base_url_override: [SET]")
+    assert shown.contains("incidents, /api/v2/deployment_gates, /api/v2/cost/recommendations")
+}
+
+test "test_http_config_default" {
+    let config = HttpConfig {}
+    assert config.timeout_secs == 30
+    assert config.pool_max_idle_per_host == 10
+    assert config.pool_idle_timeout_secs == 90
+    assert config.tcp_keepalive_secs == .Some(60)
+    assert config.total_timeout_secs == 90
+    assert config.max_response_bytes == 10 * 1024 * 1024
+}
+
+test "test_http_config_serialization" {
+    let config = HttpConfig {
+        timeout_secs: 60,
+        pool_max_idle_per_host: 20,
+        pool_idle_timeout_secs: 120,
+        tcp_keepalive_secs: .None,
+        total_timeout_secs: 180,
+        max_response_bytes: 20 * 1024 * 1024,
+    }
+    let text = std.json.encode(config)
+    assert text == r#"{"timeout_secs":60,"pool_max_idle_per_host":20,"pool_idle_timeout_secs":120,"tcp_keepalive_secs":null,"total_timeout_secs":180,"max_response_bytes":20971520}"#
+    assert std.json.decode<HttpConfig>(text)? == config
+}
+
+test "database_app_origin_matches_region_and_mock_override" {
+    for (site, origin) in [
+        ("datadoghq.eu", "https://app.datadoghq.eu"),
+        ("datadoghq.com", "https://app.datadoghq.com"),
+        ("us3.datadoghq.com", "https://us3.datadoghq.com"),
+        ("ap1.datadoghq.com", "https://ap1.datadoghq.com"),
+        ("ddog-gov.com", "https://app.ddog-gov.com"),
+        ("us2.ddog-gov.com", "https://us2.ddog-gov.com"),
+    ] {
+        assert Config.new("k", "a").with_site(site).app_base_url() == origin
+    }
+    assert Config.new("k", "a").with_base_url("http://127.0.0.1:1234").app_base_url() == "http://127.0.0.1:1234"
+}
+
+test "the pool settings reach the pooling transport" {
+    let config = testkit.config()
+    config.http = HttpConfig { pool_max_idle_per_host: 3, pool_idle_timeout_secs: 7 }
+    let pool = config.reactor_config()
+    assert pool.max_idle_per_host == 3
+    assert pool.idle_pool_timeout_ms == 7_000
+}
+
+test "only a base URL override opens private addresses, and only a test server plain HTTP" {
+    let access = [
+        (pool.allow_private_ips, pool.allow_http)
+        for pool in [
+            testkit.config().reactor_config(),
+            testkit.config().with_base_url("https://proxy.example").reactor_config(),
+            testkit.config().with_base_url("http://127.0.0.1:8080").reactor_config(),
+        ]
+    ]
+    assert access == [(false, false), (true, false), (true, true)]
+}
+
+test "a configuration document needs only the keys" {
+    let config = Config.from_json(r#"{"api_key":"a","app_key":"b","future":1}"#)?
+    assert config.api_key.eq_str("a") && config.app_key.eq_str("b")
+    assert config.site == "datadoghq.com"
+    assert config.retry == RetryConfig {}
+    assert config.http == HttpConfig {}
+    assert config.unstable_operations == testkit.config().unstable_operations
+}
+
+test "a configuration document can set every policy" {
+    let config = Config.from_json(r#"{
+        "api_key": "a", "app_key": "b", "site": "datadoghq.eu",
+        "retry_config": {"max_retries": 1, "initial_backoff_ms": 5, "max_backoff_ms": 50, "backoff_multiplier": 1.5},
+        "http_config": {"timeout_secs": 1, "pool_max_idle_per_host": 2, "pool_idle_timeout_secs": 3, "tcp_keepalive_secs": null, "total_timeout_secs": 4},
+        "unstable_operations": []
+    }"#)?
+    assert config.base_url() == "https://api.datadoghq.eu"
+    assert config.retry == RetryConfig { max_retries: 1, initial_backoff_ms: 5, max_backoff_ms: 50, backoff_multiplier: 1.5 }
+    assert config.http.tcp_keepalive_secs == .None
+    assert config.http.total_timeout_secs == 4
+    assert config.http.max_response_bytes == 10_485_760
+    assert config.unstable_operations.is_empty()
+}
+
+test "a configuration document that cannot be read says where without its content" {
+    let refusal = try Config.from_json(r#"{"api_key": ["hunter2"], "app_key": "b"}"#)
+    let .Err(error) = refusal else { assert false; return }
+    assert "$error" == "JSON serialization/deserialization error: field `api_key`: expected str, found Token.OpenList at byte 12"
+}

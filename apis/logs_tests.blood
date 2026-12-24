@@ -1,0 +1,43 @@
+namespace datadog.logs
+
+test "test_logs_api_search" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Post, 200, """
+            {"data": [{"id": "log-123", "attributes": {"message": "Error connecting to database", "status": "error", "service": "api-server"}}],
+             "meta": {"page": {"after": "cursor-abc"}}}
+            """)
+        let response = search(SearchRequest {
+            filter: Filter { query: "status:error", from: "now-15m", to: "now" },
+            page: .Some(Page { limit: .Some(100) }),
+        })?
+        assert datadog.testkit.sent() == r#"POST /api/v2/logs/events/search {"filter":{"query":"status:error","from":"now-15m","to":"now"},"page":{"limit":100}}"#
+        let .Some(logs) = response.data else { assert false; return }
+        assert logs.len() == 1
+        assert logs[0].id == .Some("log-123")
+        assert response.meta == .Some(Meta { page: .Some(PageInfo { after: .Some("cursor-abc") }) })
+    }
+}
+
+test "an aggregation names its indexes only when there are some" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Post, 200, r#"{"data": {"buckets": []}}"#)
+        let errors = datadog.EventAggregation { query: "status:error", from: "now-1h", to: "now" }
+        let answer = aggregate(errors, ["main", "audit"])?
+        assert answer.get_view("data") is .Some
+        assert datadog.testkit.sent() == r#"POST /api/v2/logs/analytics/aggregate {"filter":{"query":"status:error","from":"now-1h","to":"now","indexes":["main","audit"]},"compute":[{"aggregation":"count"}],"group_by":[]}"#
+        let _ = aggregate(datadog.EventAggregation { from: "now-1h", to: "now", group_by: [datadog.json.object([("facet", datadog.json.text("service"))])] }, [])?
+        assert datadog.testkit.sent() == r#"POST /api/v2/logs/analytics/aggregate {"filter":{"query":"*","from":"now-1h","to":"now"},"compute":[{"aggregation":"count"}],"group_by":[{"facet":"service"}]}"#
+    }
+}
+
+test "log_searches_and_downtimes_leave_out_unset_fields" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let _ = search(SearchRequest { filter: Filter { query: "*", from: "now-1h", to: "now" }, page: .Some(Page { limit: .Some(5) }) })?
+        let _ = datadog.downtimes.create(datadog.downtimes.CreateRequest { scope: ["env:staging"] })?
+        assert datadog.testkit.sent() == std.text.join([
+            r#"POST /api/v2/logs/events/search {"filter":{"query":"*","from":"now-1h","to":"now"},"page":{"limit":5}}"#,
+            r#"POST /api/v1/downtime {"scope":["env:staging"]}"#,
+        ], "\n")
+    }
+}

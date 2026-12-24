@@ -1,0 +1,70 @@
+/// RUM: event search and aggregation, applications, operations, metrics, and retention filters.
+namespace datadog.rum
+
+priv const OPERATIONS: str = "/api/v2/rum/operations"
+priv const METRICS: str = "/api/v2/rum/config/metrics"
+priv const APPLICATIONS: str = "/api/v2/rum/applications"
+
+pub fn search_events(search: datadog.EventSearch) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.post_search("/api/v2/rum/events/search", search.to_body()?)? }
+
+pub fn aggregate_events(aggregation: datadog.EventAggregation) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.post_search("/api/v2/rum/analytics/aggregate", aggregation.to_body()?)?
+}
+
+pub fn list_applications() -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(APPLICATIONS)? }
+
+pub fn search_operations(query: datadog.Query) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get_with_query("$OPERATIONS/search", query)? }
+
+pub fn create_operation(attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.post(OPERATIONS, datadog.json_api_document("operations", attributes)?)?
+}
+
+pub fn update_operation(operation_id: str, attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.put(datadog.endpoint(OPERATIONS, operation_id)?, datadog.json_api_update("operations", operation_id, attributes)?)?
+}
+
+pub fn delete_operation(operation_id: str) needs { datadog.Client } fails { datadog.Error } { datadog.Client.delete(datadog.endpoint(OPERATIONS, operation_id)?)? }
+
+pub fn list_metrics() -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(METRICS)? }
+
+pub fn get_metric(metric_id: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(datadog.endpoint(METRICS, metric_id)?)? }
+
+/// Creates a metric from RUM events. `metric_id` is its name.
+pub fn create_metric(metric_id: str, attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.post(METRICS, datadog.json_api_update("rum_metrics", metric_id, attributes)?)?
+}
+
+pub fn update_metric(metric_id: str, attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.patch(datadog.endpoint(METRICS, metric_id)?, datadog.json_api_update("rum_metrics", metric_id, attributes)?)?
+}
+
+pub fn delete_metric(metric_id: str) needs { datadog.Client } fails { datadog.Error } { datadog.Client.delete(datadog.endpoint(METRICS, metric_id)?)? }
+
+pub fn list_retention_filters(application_id: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(retention_filters_path(application_id)?)? }
+
+pub fn create_retention_filter(application_id: str, attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.post(retention_filters_path(application_id)?, datadog.json_api_document("retention_filters", attributes)?)?
+}
+
+pub fn update_retention_filter(application_id: str, filter_id: str, attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.patch(
+        datadog.endpoint(retention_filters_path(application_id)?, filter_id)?,
+        datadog.json_api_update("retention_filters", filter_id, attributes)?,
+    )?
+}
+
+pub fn delete_retention_filter(application_id: str, filter_id: str) needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.delete(datadog.endpoint(retention_filters_path(application_id)?, filter_id)?)?
+}
+
+/// Sets the order in which the filters are tried. It takes the IDs of all filters.
+pub fn reorder_retention_filters(application_id: str, filter_ids: Vec<str>) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.patch(
+        "${datadog.endpoint(APPLICATIONS, application_id)?}/relationships/retention_filters",
+        datadog.json_api_references("retention_filters", filter_ids)?,
+    )?
+}
+
+priv fn retention_filters_path(application_id: str) -> str fails { datadog.Error } {
+    "${datadog.endpoint(APPLICATIONS, application_id)?}/retention_filters"
+}

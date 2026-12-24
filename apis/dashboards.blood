@@ -1,0 +1,54 @@
+/// Dashboards. They are read and written as [[datadog.DashboardDocument]], which keeps every member.
+namespace datadog.dashboards
+
+priv const DASHBOARDS: str = "/api/v1/dashboard"
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct ListResponse { pub dashboards: Option<Vec<Summary>> = .None }
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct Summary {
+    pub id: Option<str> = .None,
+    pub title: Option<str> = .None,
+    pub description: Option<str> = .None,
+    pub author_handle: Option<str> = .None,
+    pub created_at: Option<str> = .None,
+    pub modified_at: Option<str> = .None,
+    pub url: Option<str> = .None,
+    pub layout_type: Option<str> = .None,
+}
+
+/// A dashboard with typed widgets, to read a document with: `document.typed<Dashboard>()`.
+@derive(std.Eq, std.Json)
+pub struct Dashboard {
+    pub id: Option<str> = .None,
+    pub title: Option<str> = .None,
+    pub description: Option<str> = .None,
+    pub widgets: Option<Vec<datadog.widgets.Widget>> = .None,
+    pub layout_type: Option<str> = .None,
+    pub is_read_only: Option<bool> = .None,
+    pub notify_list: Option<Vec<str>> = .None,
+    pub template_variables: Option<Vec<TemplateVariable>> = .None,
+}
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct TemplateVariable {
+    pub name: str,
+    @std.Json(omit_empty: true) pub prefix: Option<str> = .None,
+    @std.Json(omit_empty: true) pub default: Option<str> = .None,
+    @std.Json(omit_empty: true) pub defaults: Option<Vec<str>> = .None,
+    @std.Json(omit_empty: true) pub available_values: Option<Vec<str>> = .None,
+}
+
+pub fn list() -> ListResponse needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(DASHBOARDS)? }
+
+pub fn get(dashboard_id: str) -> datadog.DashboardDocument needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(datadog.endpoint(DASHBOARDS, dashboard_id)?)? }
+
+pub fn create(dashboard: datadog.DashboardDocument) -> datadog.DashboardDocument needs { datadog.Client } fails { datadog.Error } { datadog.Client.post(DASHBOARDS, dashboard)? }
+
+/// Replaces the whole dashboard. Change a document from [[get]] to keep what it has.
+pub fn update(dashboard_id: str, dashboard: datadog.DashboardDocument) -> datadog.DashboardDocument needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.put(datadog.endpoint(DASHBOARDS, dashboard_id)?, dashboard)?
+}
+
+pub fn delete(dashboard_id: str) needs { datadog.Client } fails { datadog.Error } { datadog.Client.delete(datadog.endpoint(DASHBOARDS, dashboard_id)?)? }

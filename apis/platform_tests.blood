@@ -1,0 +1,33 @@
+namespace datadog.platform
+
+test "events and the audit trail are searched" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let search = datadog.EventSearch { query: "source:deploy", from: "now-1d", to: "now", limit: 20, newest_first: false }
+        let _ = search_events(search)?
+        let _ = search_audit_events(search)?
+        let body = r#"{"filter":{"query":"source:deploy","from":"now-1d","to":"now"},"page":{"limit":20},"sort":"timestamp"}"#
+        assert datadog.testkit.sent() == "POST /api/v2/events/search $body\nPOST /api/v2/audit/events/search $body"
+    }
+}
+
+test "incidents, hosts, processes, the catalog and users are looked up" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let _ = get_incident("i/1")?
+        assert http.ClientStubCtrl.requests()[0].headers.get("dd-operation-unstable") == .Some("true")
+        let _ = search_incidents(datadog.Query.single("query", "state:active"))?
+        let _ = search_hosts(datadog.Query.of([("filter", "env:prod"), ("count", "10")]))?
+        let _ = search_processes(datadog.Query.single("search", "nginx"))?
+        let _ = list_catalog_entities(datadog.Query.single("filter[kind]", "service"))?
+        let _ = search_users(datadog.Query.single("filter", "ops"))?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v2/incidents/i%2F1",
+            "GET /api/v2/incidents/search?query=state%3Aactive",
+            "GET /api/v1/hosts?filter=env%3Aprod&count=10",
+            "GET /api/v2/processes?search=nginx",
+            "GET /api/v2/catalog/entity?filter%5Bkind%5D=service",
+            "GET /api/v2/users?filter=ops",
+        ], "\n")
+    }
+}

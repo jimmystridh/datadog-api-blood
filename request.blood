@@ -1,0 +1,110 @@
+/// What the API modules share: endpoints with checked IDs, JSON:API documents, and the bodies of
+/// the event search and aggregate endpoints.
+namespace datadog
+
+priv const MAX_EVENT_PAGE: u32 = 1_000
+
+/// The path of one resource: `base` and its percent-encoded ID, such as `/api/v2/cases/a%2Fb`.
+pub fn endpoint(base: str, id: str) -> str fails { Error } {
+    if id.trim().is_empty() { fail config_error("resource IDs must not be empty") }
+    if id == "." || id == ".." { fail config_error("resource IDs must not be a relative path") }
+    let path = "$base/"
+    std.url.encode_component(mut path, id)
+    path
+}
+
+pub fn require_object(value: std.json.Value, field: str) fails { Error } {
+    if !value.is_object() { fail config_error("$field must be a JSON object") }
+}
+
+/// `{"data": {"type", "attributes"}}`: the body that creates a JSON:API resource.
+pub fn json_api_document(resource_type: str, attributes: std.json.Value) -> std.json.Value fails { Error } {
+    require_object(attributes, "attributes")?
+    json.object([("data", json.object([
+        ("type", json.text(resource_type)),
+        ("attributes", attributes.clone()),
+    ]))])
+}
+
+/// `{"data": {"type", "id", "attributes"}}`: the body that updates a JSON:API resource.
+pub fn json_api_update(resource_type: str, id: str, attributes: std.json.Value) -> std.json.Value fails { Error } {
+    require_object(attributes, "attributes")?
+    json.object([("data", json.object([
+        ("type", json.text(resource_type)),
+        ("id", json.text(id)),
+        ("attributes", attributes.clone()),
+    ]))])
+}
+
+/// `{"data": [{"id", "type"}, …]}`: the body that orders resources or relates them to another.
+pub fn json_api_references(resource_type: str, ids: Vec<str>) -> std.json.Value fails { Error } {
+    if ids.is_empty() { fail config_error("at least one ID is required") }
+    let references = [json.object([("id", json.text(id)), ("type", json.text(resource_type))]) for id in ids]
+    json.object([("data", json.list(move references))])
+}
+
+/// Filter, page and order of an event search: spans, RUM, CI, audit, events, security signals.
+@derive(std.Eq, std.Show)
+pub struct EventSearch {
+    /// Datadog search syntax; blank finds everything.
+    pub query: str = "*",
+    /// `now-15m`, an ISO-8601 time, or Unix milliseconds.
+    pub from: str,
+    pub to: str,
+    /// 1 to 1000.
+    pub limit: u32,
+    pub cursor: Option<str> = .None,
+    pub newest_first: bool = true,
+}
+
+pub fn EventSearch.to_body(search: EventSearch) -> std.json.Value fails { Error } {
+    if search.limit < 1 || search.limit > MAX_EVENT_PAGE {
+        fail config_error("search limit must be between 1 and $MAX_EVENT_PAGE")
+    }
+    let page: Vec<(str, std.json.Value)> = [("limit", json.int(search.limit.to_i64()))]
+    if search.cursor is .Some(cursor) { page.push(("cursor", json.text(cursor))) }
+    json.object([
+        ("filter", event_filter(search.query, search.from, search.to)?),
+        ("page", json.object(move page)),
+        ("sort", json.text(if search.newest_first { "-timestamp" } else { "timestamp" })),
+    ])
+}
+
+/// Filter, measures and grouping of an event aggregation.
+@derive(std.Eq)
+pub struct EventAggregation {
+    /// Datadog search syntax; blank covers everything.
+    pub query: str = "*",
+    pub from: str,
+    pub to: str,
+    /// Measures as Datadog's API spells them; none counts the events.
+    pub compute: Vec<std.json.Value> = [],
+    pub group_by: Vec<std.json.Value> = [],
+}
+
+pub fn EventAggregation.to_body(aggregation: EventAggregation) -> std.json.Value fails { Error } {
+    for entry in aggregation.compute { require_object(entry, "compute and group_by entries")? }
+    for entry in aggregation.group_by { require_object(entry, "compute and group_by entries")? }
+    let count: Vec<std.json.Value> = [json.object([("aggregation", json.text("count"))])]
+    json.object([
+        ("filter", event_filter(aggregation.query, aggregation.from, aggregation.to)?),
+        ("compute", json.list(if aggregation.compute.is_empty() { count } else { aggregation.compute.clone() })),
+        ("group_by", json.list(aggregation.group_by.clone())),
+    ])
+}
+
+priv fn event_filter(query: str, from: str, to: str) -> std.json.Value fails { Error } {
+    require_time(from, "from")?
+    require_time(to, "to")?
+    json.object([
+        ("query", json.text(if query.trim().is_empty() { "*" } else { query })),
+        ("from", json.text(from)),
+        ("to", json.text(to)),
+    ])
+}
+
+pub fn require_time(value: str, field: str) fails { Error } {
+    if value.trim().is_empty() {
+        fail config_error("$field must be a date-math expression such as now-15m, an ISO-8601 time, or Unix milliseconds")
+    }
+}

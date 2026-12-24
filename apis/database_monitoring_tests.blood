@@ -1,0 +1,99 @@
+namespace datadog.database_monitoring
+
+test "database_samples_use_dbm_index_and_preserve_session_attributes" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        let response = """
+            {"status":"done", "result":{"events":[{
+                "event":{"custom":{"db":{"statement":"SELECT 1", "wait_event":"XE_LIVE_TARGET_TVF"},
+                    "sqlserver":{"session_id":"85", "unknown_future_attribute":42}}}
+            }], "paging":{"after":"opaque"}}}
+            """
+        datadog.testkit.answer(.Post, 200, response)
+        let samples = search_samples("env:prod @sqlserver.session_id:85", .Activity, 1_700_000_000, 1_700_000_600, 25)?
+        assert samples == std.json.Value.parse(response)?
+        let headers = http.ClientStubCtrl.requests()[0].headers
+        assert headers.get("DD-API-KEY") == .Some("test_api_key")
+        assert headers.get("DD-APPLICATION-KEY") == .Some("test_app_key")
+        assert datadog.testkit.sent() == r#"POST https://app.datadoghq.eu/api/v1/logs-analytics/list?type=databasequery {"list":{"indexes":["databasequery"],"limit":25,"search":{"query":"(env:prod @sqlserver.session_id:85) AND dbm_type:activity"},"sorts":[{"time":{"order":"desc"}}],"time":{"from":1700000000000,"to":1700000600000}}}"#
+    }
+}
+
+test "database_plan_samples_and_permission_errors" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Post, 403, r#"{"errors":["Forbidden"]}"#)
+        let .Err(error) = try search_samples("", .Plan, 0, 1, 1) else { assert false; return }
+        assert error.status_code() == .Some(403)
+        assert "$error".contains("unscoped application key")
+        assert datadog.testkit.sent() == r#"POST https://app.datadoghq.eu/api/v1/logs-analytics/list?type=databasequery {"list":{"indexes":["databasequery"],"limit":1,"search":{"query":"dbm_type:plan"},"sorts":[{"time":{"order":"desc"}}],"time":{"from":0,"to":1000}}}"#
+    }
+}
+
+test "database_deadlocks_preserve_graph_and_constrain_search" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        let response = """
+            {"result":{"events":[{"event":{"custom":{
+                "xml":"<deadlock><victim-list><victimProcess id=\\"victim\\"/></victim-list></deadlock>",
+                "victims":[{"spid":118,"process_id":"victim","statement":"SELECT MAX(id) FROM payments"}],
+                "survivors":[{"spid":101,"process_id":"survivor","isolation_level":"serializable (4)"}],
+                "resources":[{"object_name":"payments","owners":[{"spid":101,"mode":"RangeX-X"}],"waiters":[{"spid":118,"mode":"RangeX-X"}]}],
+                "future_attribute":{"preserved":true}
+            }}}],"paging":{"after":"opaque"}}}
+            """
+        datadog.testkit.answer(.Post, 200, response)
+        let cases = [("", "dbm_type:deadlocks"), ("env:test OR env:stage", "(env:test OR env:stage) AND dbm_type:deadlocks")]
+        for (query, expected) in cases {
+            let samples = search_samples(query, .Deadlocks, 1_700_000_000, 1_700_000_600, 10)?
+            assert samples == std.json.Value.parse(response)?
+            let headers = http.ClientStubCtrl.requests()[0].headers
+            assert headers.get("DD-API-KEY") == .Some("test_api_key")
+            assert headers.get("DD-APPLICATION-KEY") == .Some("test_app_key")
+            let body = r#"{"list":{"indexes":["databasequery"],"limit":10,"search":{"query":"QUERY"},"sorts":[{"time":{"order":"desc"}}],"time":{"from":1700000000000,"to":1700000600000}}}"#
+            assert datadog.testkit.sent() == "POST https://app.datadoghq.eu/api/v1/logs-analytics/list?type=databasequery ${body.replace("QUERY", expected)}"
+        }
+    }
+}
+
+test "database_query_metrics_rank_signatures_with_scalar_api" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        let response = """
+            {"data":{"type":"scalar_response","attributes":{"columns":[
+                {"type":"group","values":[["query_signature:abc","database_instance:prod"]]},
+                {"type":"number","values":[123.0]}]}}}
+            """
+        datadog.testkit.answer(.Post, 200, response)
+        let query = "sum:sqlserver.queries.time{env:prod} by {query_signature,database_instance}"
+        assert query_metrics(query, .Sum, 1_700_000_000, 1_700_000_600, 10)? == std.json.Value.parse(response)?
+        assert datadog.testkit.sent() == r#"POST /api/v2/query/scalar {"data":{"type":"scalar_request","attributes":{"from":1700000000000,"to":1700000600000,"formulas":[{"formula":"query1","limit":{"count":10,"order":"desc"}}],"queries":[{"name":"query1","data_source":"metrics","query":"sum:sqlserver.queries.time{env:prod} by {query_signature,database_instance}","aggregator":"sum"}]}}}"#
+    }
+}
+
+test "database_queries_reject_invalid_input_before_network" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        let metric = "sum:sqlserver.queries.time{*}"
+        let invalid: Vec<(i64, i64, u32)> = [(-1, 1, 1), (2, 1, 1), (1, 1, 1), (0, std.i64.MAX, 1), (0, 1, 0), (0, 1, 1_001)]
+        for (from, to, limit) in invalid {
+            assert (try search_samples("", .Activity, from, to, limit)) is .Err(.Config { .. })
+            assert (try query_metrics(metric, .Sum, from, to, limit)) is .Err(.Config { .. })
+        }
+        assert (try query_metrics(" ", .Sum, 0, 1, 1)) is .Err(.Config { .. })
+        assert datadog.testkit.sent() == ""
+    }
+}
+
+test "database_samples_distinguish_empty_results_from_malformed_response" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Post, 200, r#"{"result":{"events":[]}}"#)
+        assert (try search_samples("", .Activity, 0, 1, 1)) is .Ok
+        http.ClientStubCtrl.clear_routes()
+        datadog.testkit.answer(.Post, 200, r#"{"result":{}}"#)
+        assert (try search_samples("", .Activity, 0, 1, 1)) is .Err(.InvalidResponse { .. })
+        assert (try query_metrics("sum:sqlserver.queries.time{*}", .Sum, 0, 1, 1)) is .Err(.InvalidResponse { .. })
+    }
+}
+
+test "every sample type and aggregator has Datadog's name" {
+    for sample_type in [SampleType.Activity, SampleType.Plan, SampleType.Deadlocks] {
+        assert std.json.encode(sample_type) == "\"${sample_type.as_str()}\""
+    }
+    assert std.json.encode<Vec<Aggregator>>([.Sum, .Avg, .Min, .Max, .Last]) == r#"["sum","avg","min","max","last"]"#
+}

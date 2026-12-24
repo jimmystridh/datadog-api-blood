@@ -1,0 +1,400 @@
+/// The client over HTTP: authentication, retries, the rate limit, the deadline and the size limit.
+namespace datadog
+
+priv const USER_AGENT: str = "datadog-api/0.2.0"
+priv const LOG_TARGET: str = "datadog"
+priv const MAX_ERROR_BODY_BYTES: u64 = 4_096
+priv const READ_CHUNK_BYTES: u64 = 65_536
+priv const MAX_REDIRECTS: u8 = 10
+priv const NS_PER_MS: u64 = 1_000_000
+priv const NS_PER_SEC: u64 = 1_000_000_000
+
+/// Talks to Datadog through whichever `http.Client` is provided, and provides the rate limiter it
+/// takes its tokens from. Refuses a site, a key or a rate limit that cannot work.
+pub layer Client.Live(move config: Config): Client, RateLimiter
+    needs { http.Client, std.sys.Clock, std.Log }
+    fails { Error }
+{
+    let headers: http.ClientHeaders = authenticated_headers(config)?
+    let bucket: std.sync.Shared<std.sync.Mutex<TokenBucket>> = client_bucket(config)
+
+    fn send(request: Request) -> Response fails { Error } { send_with_retries(config, headers, bucket, request)? }
+
+    fn config() -> Config { config.clone() }
+
+    fn acquire() { bucket_acquire(bucket) }
+
+    fn try_acquire() -> bool { bucket_wait_ns(bucket) == 0 }
+
+    fn available_tokens() -> u64 { bucket_available(bucket) }
+}
+
+priv fn client_bucket(config: Config) -> std.sync.Shared<std.sync.Mutex<TokenBucket>> { new_bucket(config.rate_limit) }
+
+/// The headers of every request, once the configuration has passed every check.
+priv fn authenticated_headers(config: Config) -> http.ClientHeaders fails { Error } {
+    config.validate_site()?
+    if config.rate_limit.enabled && config.rate_limit.requests_per_second == 0 {
+        fail config_error("Rate limit must be greater than zero when enabled")
+    }
+    let headers = http.ClientHeaders.new()
+    set_credential(mut headers, "dd-api-key", config.api_key, "API key")?
+    set_credential(mut headers, "dd-application-key", config.app_key, "app key")?
+    set_header(mut headers, "User-Agent", USER_AGENT)?
+    set_header(mut headers, "Accept-Encoding", "gzip")?
+    headers
+}
+
+/// The message leaves out where the key is wrong and which byte it was.
+priv fn set_credential(mut headers: http.ClientHeaders, name: str, key: std.Redacted<str>, label: str) fails { Error } {
+    headers.set(name, key.expose()) catch {
+        _ => fail config_error("Invalid $label: it has a character that an HTTP header cannot hold")
+    }
+}
+
+priv fn set_header(mut headers: http.ClientHeaders, name: str, value: str) fails { Error } {
+    headers.set(name, value) catch { _ => fail config_error("Invalid value for the header $name") }
+}
+
+/// When a call must be over, on the monotonic clock.
+@derive(Copy)
+priv struct Deadline { at_ns: u64, seconds: u64 }
+
+priv fn Deadline.after(seconds: u64, now: u64) -> Deadline {
+    Deadline { at_ns: now.saturating_add(seconds.saturating_mul(NS_PER_SEC)), seconds }
+}
+
+priv fn Deadline.error(deadline: Deadline) -> Error { .DeadlineExceeded { seconds: deadline.seconds } }
+
+priv fn Deadline.check(deadline: Deadline) needs { std.sys.Clock } fails { Error } {
+    if std.sys.Clock.now() >= deadline.at_ns { fail deadline.error() }
+}
+
+priv fn Deadline.leaves(deadline: Deadline, wait_ns: u64) -> bool needs { std.sys.Clock } {
+    std.sys.Clock.now().saturating_add(wait_ns) < deadline.at_ns
+}
+
+/// Sleeps for `wait_ns`, or fails at once when that would not end before the deadline.
+priv fn Deadline.sleep(deadline: Deadline, wait_ns: u64) needs { std.sys.Clock } fails { Error } {
+    if !deadline.leaves(wait_ns) { fail deadline.error() }
+    std.sys.Clock.sleep(std.time.nanos(wait_ns))
+}
+
+/// The time limit of one attempt. The deadline cuts it short, and then a timeout means the deadline.
+@derive(Copy)
+priv struct AttemptLimit { timeout_ms: u64, is_deadline: bool }
+
+priv fn AttemptLimit.before(deadline: Deadline, timeout_secs: u64) -> AttemptLimit needs { std.sys.Clock } fails { Error } {
+    deadline.check()?
+    let remaining_ms = std.num.max((deadline.at_ns - std.sys.Clock.now()) / NS_PER_MS, 1)
+    let timeout_ms = timeout_secs.saturating_mul(1_000)
+    AttemptLimit { timeout_ms: std.num.min(remaining_ms, timeout_ms), is_deadline: remaining_ms <= timeout_ms }
+}
+
+priv fn send_with_retries(
+    config: Config,
+    headers: http.ClientHeaders,
+    bucket: std.sync.Shared<std.sync.Mutex<TokenBucket>>,
+    request: Request,
+) -> Response needs { http.Client, std.sys.Clock, std.Log } fails { Error } {
+    let started = std.sys.Clock.now()
+    let deadline = Deadline.after(config.http.total_timeout_secs, started)
+    let outgoing = http_request(config, headers, request)?
+    loop (attempt: u32 = 0) {
+        take_token(bucket, deadline)?
+        let limit = AttemptLimit.before(deadline, config.http.timeout_secs)?
+        let may_retry = request.retry == .Safe && attempt < config.retry.max_retries
+        let outcome = try open_within_origin(outgoing, limit)
+        match move outcome {
+            .Ok(opened) => {
+                let (status, response_headers, body) = opened.into_parts()
+                let requested = requested_wait_ms(status, response_headers)
+                let in_time = deadline.leaves((requested ?? 0).saturating_mul(NS_PER_MS))
+                if !may_retry || !is_retryable_status(status) || !in_time {
+                    log_completed(request, status, attempt, started)
+                    return receive(config, request, deadline, limit, status, response_headers, move body)?
+                }
+                http.Client.close_body_quiet(move body)
+                let wait = requested ?? backoff_ms(config.retry, attempt)
+                log_retry(request, "Retrying transient Datadog API response", .Some(status), attempt, wait)
+                deadline.sleep(wait.saturating_mul(NS_PER_MS))?
+            }
+            .Err(error) => {
+                if limit.is_deadline && is_timeout(error) { fail deadline.error() }
+                if !may_retry || !is_retryable_transport(error) { fail http_error(config, error) }
+                let wait = backoff_ms(config.retry, attempt)
+                log_retry(request, "Retrying transient Datadog transport error", .None, attempt, wait)
+                deadline.sleep(wait.saturating_mul(NS_PER_MS))?
+            }
+        }
+        continue(attempt + 1)
+    }
+}
+
+/// Opens the request, and follows redirects that stay on its origin: the keys never go to another.
+/// All of it together takes no longer than the attempt may.
+priv fn open_within_origin(outgoing: http.ClientRequest, limit: AttemptLimit) -> http.OpenedResponse
+    needs { http.Client, std.sys.Clock } fails { http.ClientError }
+{
+    let ends_at = std.sys.Clock.now().saturating_add(limit.timeout_ms.saturating_mul(NS_PER_MS))
+    let request = outgoing.clone()
+    loop (followed: u8 = 0) {
+        let remaining_ms = std.num.max(ends_at.saturating_sub(std.sys.Clock.now()) / NS_PER_MS, 1)
+        let opened = http.Client.open(request.clone().with_timeout(timeout_of(remaining_ms)))?
+        let (status, headers, body) = opened.into_parts()
+        let .Some(next) = redirect_within_origin(request, status, headers) else {
+            return http.OpenedResponse.new(status, headers, move body)
+        }
+        http.Client.close_body_quiet(move body)
+        if followed == MAX_REDIRECTS {
+            fail http.ClientError.Request {
+                method: request.method, url: request.url, kind: .TooManyRedirects { max: MAX_REDIRECTS },
+            }
+        }
+        request = next
+        continue(followed + 1)
+    }
+}
+
+/// The request a redirect asks for, unless it is for another scheme, host or port.
+priv fn redirect_within_origin(request: http.ClientRequest, status: u16, headers: http.ClientHeaders) -> Option<http.ClientRequest> {
+    if !http.is_redirect(status) { return .None }
+    let .Some(location) = headers.get("Location") else { return .None }
+    let from = http.parse_url(request.url) catch { http.BadUrl { .. } => return .None }
+    let resolved: Option<http.Url> = try http.resolve_location(from, location)
+    let .Some(to) = resolved else { return .None }
+    if !http.same_origin(from, to) { return .None }
+    let next = request.clone()
+    next.url = http.url_text(to)
+    if http.redirects_to_get(status, request.method) {
+        next.method = .Get
+        next.body = .Empty
+    }
+    .Some(next)
+}
+
+priv fn timeout_of(ms: u64) -> http.ClientTimeout {
+    http.ClientTimeout { connect_ms: ms, headers_ms: ms, total_ms: ms, idle_ms: ms }
+}
+
+priv fn http_request(config: Config, headers: http.ClientHeaders, request: Request) -> http.ClientRequest fails { Error } {
+    let url = match request.origin {
+        .Api => config.base_url(),
+        .App => config.app_base_url(),
+    }
+    url.push(request.endpoint)
+    if !request.query.is_empty() {
+        url.push("?")
+        url.push(request.query.as_str())
+    }
+    let outgoing = http.ClientRequest.new(request.method, url)
+    outgoing.headers = headers.clone()
+    // An error page may be larger than the limit on successes, and only its start is read.
+    outgoing.max_response_bytes = std.num.max(config.http.max_response_bytes, MAX_ERROR_BODY_BYTES)
+    if config.unstable_operations.any({ operation => request.endpoint.contains(operation) }) {
+        set_header(mut outgoing.headers, "dd-operation-unstable", "true")?
+    }
+    if request.validators is .Some(validators) {
+        if validators.etag is .Some(etag) { set_header(mut outgoing.headers, "If-None-Match", etag)? }
+        if validators.last_modified is .Some(date) { set_header(mut outgoing.headers, "If-Modified-Since", date)? }
+    }
+    if request.body is .Some(body) { outgoing.with_json_body(body) } else { outgoing }
+}
+
+priv fn take_token(bucket: std.sync.Shared<std.sync.Mutex<TokenBucket>>, deadline: Deadline)
+    needs { std.sys.Clock } fails { Error }
+{
+    loop {
+        let wait = bucket_wait_ns(bucket)
+        if wait == 0 { break }
+        deadline.sleep(wait)?
+    }
+}
+
+/// `initial × multiplier^attempt` up to the maximum, and up to a quarter more so that clients that
+/// failed together do not come back together.
+priv fn backoff_ms(retry: RetryConfig, attempt: u32) -> u64 needs { std.sys.Clock } {
+    let grown = retry.initial_backoff_ms.to_f64() * retry.backoff_multiplier.pow(attempt.to_f64())
+    let base = if grown < retry.max_backoff_ms.to_f64() { grown.to_u64() } else { retry.max_backoff_ms }
+    let seed = std.sys.Clock.wall().ns.rem_floor(1_000_000_000).to_u64()
+    base.saturating_add(seed % (base / 4 + 1))
+}
+
+/// How long the server asks to wait: `Retry-After` in seconds or, for a 429, Datadog's
+/// `x-ratelimit-reset`, whichever is longer.
+priv fn requested_wait_ms(status: u16, headers: http.ClientHeaders) -> Option<u64> {
+    let after = header_seconds(headers, "retry-after")
+    let reset: Option<u64> = if status == 429 { header_seconds(headers, "x-ratelimit-reset") } else { .None }
+    if after.is_none() && reset.is_none() { return .None }
+    .Some(std.num.max(after ?? 0, reset ?? 0).saturating_mul(1_000))
+}
+
+priv fn header_seconds(headers: http.ClientHeaders, name: str) -> Option<u64> {
+    let .Some(text) = headers.get(name) else { return .None }
+    try std.num.parse_u64(text.trim())
+}
+
+priv fn receive(
+    config: Config,
+    request: Request,
+    deadline: Deadline,
+    limit: AttemptLimit,
+    status: u16,
+    headers: http.ClientHeaders,
+    move body: http.BodyHandle,
+) -> Response needs { http.Client, std.sys.Clock, std.Log } fails { Error } {
+    let cache_info = CacheInfo { etag: headers.get("ETag"), last_modified: headers.get("Last-Modified") }
+    defer http.Client.close_body_quiet(move body)
+    if status == 304 && request.validators.is_some() { return Response { status, cache_info } }
+    if status < 200 || status >= 300 {
+        fail api_error(config, status, read_error_body(config, headers, mut body, deadline, limit)?)
+    }
+    let bytes: Vec<u8> = if request.wants_body { read_success_body(config, headers, mut body, deadline, limit)? } else { [] }
+    Response { status, cache_info, body: bytes }
+}
+
+/// The whole body, unless it is larger than the limit or the deadline comes first.
+priv fn read_success_body(
+    config: Config,
+    headers: http.ClientHeaders,
+    mut body: http.BodyHandle,
+    deadline: Deadline,
+    limit: AttemptLimit,
+) -> Vec<u8> needs { http.Client, std.sys.Clock } fails { Error } {
+    let max_bytes = config.http.max_response_bytes
+    if !is_gzip(headers) && announced_length(headers) is .Some(length) && length > max_bytes {
+        fail Error.ResponseTooLarge { size: length, limit: max_bytes }
+    }
+    let bytes: Vec<u8> = []
+    read_decoded(config, headers, mut body, max_bytes.saturating_add(1), deadline, limit, mut bytes)?
+    if bytes.len() > max_bytes { fail Error.ResponseTooLarge { size: bytes.len(), limit: max_bytes } }
+    bytes
+}
+
+/// The start of the body of a refusal. When it cannot be read to the end, what came is enough.
+priv fn read_error_body(
+    config: Config,
+    headers: http.ClientHeaders,
+    mut body: http.BodyHandle,
+    deadline: Deadline,
+    limit: AttemptLimit,
+) -> Vec<u8> needs { http.Client, std.sys.Clock, std.Log } fails { Error } {
+    let bytes: Vec<u8> = []
+    read_decoded(config, headers, mut body, MAX_ERROR_BODY_BYTES, deadline, limit, mut bytes) catch {
+        error => {
+            if error is .DeadlineExceeded { .. } { fail error }
+            std.Log.log(.Debug, LOG_TARGET, "Failed to read error response body")
+        }
+    }
+    bytes
+}
+
+/// Appends the body to `out`, decompressed, until it ends or `out` holds `cap` bytes.
+priv fn read_decoded(
+    config: Config,
+    headers: http.ClientHeaders,
+    mut body: http.BodyHandle,
+    cap: u64,
+    deadline: Deadline,
+    limit: AttemptLimit,
+    mut out: Vec<u8>,
+) needs { http.Client, std.sys.Clock } fails { Error } {
+    let decoder = std.compress.gzip.Decoder.with_options(std.compress.gzip.Options { max_out: std.u64.MAX })
+    let compressed = is_gzip(headers)
+    while out.len() < cap {
+        deadline.check()?
+        let chunk = http.Client.read_body(mut body, READ_CHUNK_BYTES) catch {
+            error => {
+                if limit.is_deadline && is_timeout(error) { fail deadline.error() }
+                fail http_error(config, error)
+            }
+        }
+        if compressed {
+            decompress_chunk(mut decoder, chunk, cap, mut out) catch {
+                error => fail Error.InvalidResponse { message: "the gzip body cannot be decoded: $error" }
+            }
+        } else {
+            out.push_bytes(chunk.data[0..std.num.min(chunk.data.len(), cap - out.len())])
+        }
+        if chunk.done { break }
+    }
+    deadline.check()?
+}
+
+/// Appends what `chunk` decompresses to, never past `cap` however far it would expand.
+priv fn decompress_chunk(mut decoder: std.compress.gzip.Decoder, chunk: http.ClientBodyChunk, cap: u64, mut out: Vec<u8>)
+    fails { std.compress.gzip.Error }
+{
+    let (_, produced) = decoder.push_bounded(chunk.data, cap - out.len(), mut out)?
+    let appended = produced
+    while appended > 0 && out.len() < cap {
+        let (_, more) = decoder.push_bounded([], cap - out.len(), mut out)?
+        appended = more
+    }
+    if !chunk.done { return }
+    while out.len() < cap && !decoder.is_finished() {
+        if decoder.finish_bounded(cap - out.len(), mut out)? == 0 { break }
+    }
+}
+
+priv fn is_gzip(headers: http.ClientHeaders) -> bool {
+    headers.get("Content-Encoding") is .Some(coding) && std.text.eq_ignore_ascii_case(coding.trim(), "gzip")
+}
+
+priv fn announced_length(headers: http.ClientHeaders) -> Option<u64> {
+    let .Some(text) = headers.get("Content-Length") else { return .None }
+    let length = std.num.parse_u64(text) catch { std.Malformed { .. } => return .None, std.Overflow { .. } => return .None }
+    .Some(length)
+}
+
+priv fn api_error(config: Config, status: u16, body: Vec<u8>) -> Error needs { std.Log } {
+    let message = redact(std.text.from_utf8_lossy(body), config)
+    std.Log.log(.Error, LOG_TARGET, "Datadog API error", [.Uint("status", status.to_u64()), .Str("message", message)])
+    .Api { status, message }
+}
+
+priv fn http_error(config: Config, error: http.ClientError) -> Error {
+    if error is .Response { kind: .BodyTooLarge { seen, .. }, .. } {
+        return .ResponseTooLarge { size: seen, limit: config.http.max_response_bytes }
+    }
+    .Http { error: error.clone() }
+}
+
+priv fn is_timeout(error: http.ClientError) -> bool { error is .Request { kind: .Timeout { .. }, .. } }
+
+pub fn method_name(method: http.Method) -> str {
+    match method {
+        .Get => "GET",
+        .Head => "HEAD",
+        .Post => "POST",
+        .Put => "PUT",
+        .Delete => "DELETE",
+        .Patch => "PATCH",
+        .Options => "OPTIONS",
+        .Connect => "CONNECT",
+        .Trace => "TRACE",
+        .Query => "QUERY",
+    }
+}
+
+priv fn log_completed(request: Request, status: u16, retries: u32, started: u64) needs { std.sys.Clock, std.Log } {
+    let method = method_name(request.method)
+    std.Log.log(.Debug, LOG_TARGET, "Datadog API request completed", [
+        .Str("method", method),
+        .Str("endpoint", request.endpoint),
+        .Uint("status", status.to_u64()),
+        .Uint("retries", retries.to_u64()),
+        .Uint("duration_ms", std.sys.Clock.now().saturating_sub(started) / NS_PER_MS),
+    ])
+}
+
+priv fn log_retry(request: Request, reason: str, status: Option<u16>, attempt: u32, backoff_ms: u64) needs { std.Log } {
+    let method = method_name(request.method)
+    std.Log.log(.Warn, LOG_TARGET, reason, [
+        .Str("method", method),
+        .Str("endpoint", request.endpoint),
+        .Uint("status", (status ?? 0).to_u64()),
+        .Uint("attempt", attempt.to_u64() + 1),
+        .Uint("backoff_ms", backoff_ms),
+    ])
+}

@@ -1,0 +1,58 @@
+namespace datadog.cases
+
+test "cases are searched, read, created and commented" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let attributes = datadog.json.object([("title", datadog.json.text("Broken")), ("type_id", datadog.json.text("t1"))])
+        let project = datadog.json.object([("project", datadog.json.object([("data", datadog.json.object([("id", datadog.json.text("p1")), ("type", datadog.json.text("project"))]))]))])
+        let _ = search(datadog.Query.of([("filter", "status:open"), ("page[size]", "10")]))?
+        let _ = get("CASE-1")?
+        let _ = create(attributes, .None)?
+        let _ = create(attributes, .Some(project))?
+        let _ = add_comment("CASE-1", "Looking")?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v2/cases?filter=status%3Aopen&page%5Bsize%5D=10",
+            "GET /api/v2/cases/CASE-1",
+            r#"POST /api/v2/cases {"data":{"type":"case","attributes":{"title":"Broken","type_id":"t1"}}}"#,
+            r#"POST /api/v2/cases {"data":{"type":"case","attributes":{"title":"Broken","type_id":"t1"},"relationships":{"project":{"data":{"id":"p1","type":"project"}}}}}"#,
+            r#"POST /api/v2/cases/CASE-1/comment {"data":{"type":"case","attributes":{"comment":"Looking"}}}"#,
+        ], "\n")
+    }
+}
+
+test "every change of a case has its own endpoint" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let changes: Vec<Change> = [.Title("T"), .Description("D"), .Priority("P1"), .Status("CLOSED"), .Assignee("u1"), .Unassign]
+        for change in changes { let _ = update("c1", change)? }
+        assert datadog.testkit.sent() == std.text.join([
+            r#"POST /api/v2/cases/c1/title {"data":{"type":"case","attributes":{"title":"T"}}}"#,
+            r#"POST /api/v2/cases/c1/description {"data":{"type":"case","attributes":{"description":"D"}}}"#,
+            r#"POST /api/v2/cases/c1/priority {"data":{"type":"case","attributes":{"priority":"P1"}}}"#,
+            r#"POST /api/v2/cases/c1/status {"data":{"type":"case","attributes":{"status":"CLOSED"}}}"#,
+            r#"POST /api/v2/cases/c1/assign {"data":{"type":"case","attributes":{"assignee_id":"u1"}}}"#,
+            r#"POST /api/v2/cases/c1/unassign {"data":{"type":"case"}}"#,
+        ], "\n")
+    }
+}
+
+test "projects and links are managed" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let link = datadog.json.object([("child_entity_id", datadog.json.text("c2")), ("parent_entity_id", datadog.json.text("c1"))])
+        let _ = list_projects()?
+        let _ = get_project("p1")?
+        let _ = create_project(datadog.json.object([("key", datadog.json.text("OPS")), ("name", datadog.json.text("Ops"))]))?
+        let _ = list_links(datadog.Query.of([("entity_type", "CASE"), ("entity_id", "c1")]))?
+        let _ = create_link(link)?
+        delete_link("l1")?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v2/cases/projects",
+            "GET /api/v2/cases/projects/p1",
+            r#"POST /api/v2/cases/projects {"data":{"type":"project","attributes":{"key":"OPS","name":"Ops"}}}"#,
+            "GET /api/v2/cases/link?entity_type=CASE&entity_id=c1",
+            r#"POST /api/v2/cases/link {"data":{"type":"link","attributes":{"child_entity_id":"c2","parent_entity_id":"c1"}}}"#,
+            "DELETE /api/v2/cases/link/l1",
+        ], "\n")
+    }
+}

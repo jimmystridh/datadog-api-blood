@@ -1,0 +1,93 @@
+namespace datadog.logs_config
+
+test "reposition_moves_within_bounds" {
+    let order = datadog.json.list([datadog.json.text("a"), datadog.json.text("b"), datadog.json.text("c")])
+    assert reposition(order, [], "c", 0, "pipeline")? == ["c", "a", "b"]
+    assert reposition(order, [], "a", 2, "pipeline")? == ["b", "c", "a"]
+    assert (try reposition(order, [], "a", 3, "pipeline")) is .Err(.Config { .. })
+    assert (try reposition(order, [], "z", 0, "pipeline")) is .Err(.Config { .. })
+    assert (try reposition(datadog.json.object([]), [], "a", 0, "pipeline")) is .Err(.InvalidResponse { .. })
+}
+
+test "reposition_refuses_an_order_it_cannot_write_back" {
+    let order = datadog.json.list([datadog.json.text("a"), datadog.json.int(7), datadog.json.text("c")])
+    assert (try reposition(order, [], "a", 1, "index")) is .Err(.InvalidResponse { message }) && message == "index order response is missing IDs"
+    assert (try reposition(datadog.json.object([]), ["data", "attributes"], "a", 1, "archive")) is .Err(.InvalidResponse { .. })
+}
+
+test "pipelines are managed and moved" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        http.ClientStubCtrl.on_get(PIPELINE_ORDER, 200, r#"{"pipeline_ids": ["a", "b", "c"]}"#)
+        datadog.testkit.answer_all("{}")
+        let pipeline = datadog.json.object([("name", datadog.json.text("nginx"))])
+        let _ = list_pipelines()?
+        let _ = get_pipeline("p1")?
+        let _ = create_pipeline(pipeline)?
+        let _ = update_pipeline("p1", pipeline)?
+        delete_pipeline("p1")?
+        let _ = move_pipeline("c", 1)?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v1/logs/config/pipelines",
+            "GET /api/v1/logs/config/pipelines/p1",
+            r#"POST /api/v1/logs/config/pipelines {"name":"nginx"}"#,
+            r#"PUT /api/v1/logs/config/pipelines/p1 {"name":"nginx"}"#,
+            "DELETE /api/v1/logs/config/pipelines/p1",
+            "GET /api/v1/logs/config/pipeline-order",
+            r#"PUT /api/v1/logs/config/pipeline-order {"pipeline_ids":["a","c","b"]}"#,
+        ], "\n")
+        assert (try create_pipeline(.Null)) is .Err(.Config { .. })
+        assert (try update_pipeline("p1", .Null)) is .Err(.Config { .. })
+        assert datadog.testkit.sent() == ""
+        assert (try move_pipeline("z", 0)) is .Err(.Config { .. })
+        assert datadog.testkit.sent() == "GET /api/v1/logs/config/pipeline-order"
+    }
+}
+
+test "indexes are managed and moved" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        http.ClientStubCtrl.on_get(INDEX_ORDER, 200, r#"{"index_names": ["main", "audit"]}"#)
+        datadog.testkit.answer_all("{}")
+        let index = datadog.json.object([("filter", datadog.json.object([("query", datadog.json.text("*"))]))])
+        let _ = list_indexes()?
+        let _ = get_index("main")?
+        let _ = create_index(index)?
+        let _ = update_index("main", index)?
+        delete_index("main")?
+        let _ = move_index("audit", 0)?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v1/logs/config/indexes",
+            "GET /api/v1/logs/config/indexes/main",
+            r#"POST /api/v1/logs/config/indexes {"filter":{"query":"*"}}"#,
+            r#"PUT /api/v1/logs/config/indexes/main {"filter":{"query":"*"}}"#,
+            "DELETE /api/v1/logs/config/indexes/main",
+            "GET /api/v1/logs/config/index-order",
+            r#"PUT /api/v1/logs/config/index-order {"index_names":["audit","main"]}"#,
+        ], "\n")
+        assert (try create_index(.Null)) is .Err(.Config { .. })
+        assert (try update_index("main", .Null)) is .Err(.Config { .. })
+    }
+}
+
+test "archives are managed and moved" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        http.ClientStubCtrl.on_get(ARCHIVE_ORDER, 200, r#"{"data": {"type": "archive_order", "attributes": {"archive_ids": ["a", "b"]}}}"#)
+        datadog.testkit.answer_all("{}")
+        let archive = datadog.json.object([("name", datadog.json.text("cold"))])
+        let _ = list_archives()?
+        let _ = get_archive("a1")?
+        let _ = create_archive(archive)?
+        let _ = update_archive("a1", archive)?
+        delete_archive("a1")?
+        let _ = move_archive("a", 1)?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v2/logs/config/archives",
+            "GET /api/v2/logs/config/archives/a1",
+            r#"POST /api/v2/logs/config/archives {"data":{"type":"archives","attributes":{"name":"cold"}}}"#,
+            r#"PUT /api/v2/logs/config/archives/a1 {"data":{"type":"archives","attributes":{"name":"cold"}}}"#,
+            "DELETE /api/v2/logs/config/archives/a1",
+            "GET /api/v2/logs/config/archive-order",
+            r#"PUT /api/v2/logs/config/archive-order {"data":{"type":"archive_order","attributes":{"archive_ids":["b","a"]}}}"#,
+        ], "\n")
+        assert (try create_archive(.Null)) is .Err(.Config { message }) && message == "archive attributes must be a JSON object"
+    }
+}

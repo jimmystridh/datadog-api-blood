@@ -1,0 +1,22 @@
+namespace datadog.observability_pipelines
+
+test "pipelines are checked and managed" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer_all("{}")
+        let attributes = datadog.json.object([("name", datadog.json.text("Main")), ("config", datadog.json.object([]))])
+        let _ = list(datadog.Query.single("page[size]", "10"))?
+        let _ = get("p1")?
+        let _ = validate(attributes)?
+        let _ = create(attributes)?
+        let _ = update("p1", attributes)?
+        delete("p1")?
+        assert datadog.testkit.sent() == std.text.join([
+            "GET /api/v2/obs-pipelines/pipelines?page%5Bsize%5D=10",
+            "GET /api/v2/obs-pipelines/pipelines/p1",
+            r#"POST /api/v2/obs-pipelines/pipelines/validate {"data":{"type":"pipelines","attributes":{"name":"Main","config":{}}}}"#,
+            r#"POST /api/v2/obs-pipelines/pipelines {"data":{"type":"pipelines","attributes":{"name":"Main","config":{}}}}"#,
+            r#"PUT /api/v2/obs-pipelines/pipelines/p1 {"data":{"type":"pipelines","id":"p1","attributes":{"name":"Main","config":{}}}}"#,
+            "DELETE /api/v2/obs-pipelines/pipelines/p1",
+        ], "\n")
+    }
+}

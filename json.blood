@@ -1,0 +1,113 @@
+/// Short ways to write JSON values, and the parts of a codec for records that keep the members
+/// they do not know.
+namespace datadog.json
+
+/// An object with `fields` in order.
+pub fn object(move fields: Vec<(str, std.json.Value)>) -> std.json.Value {
+    let object = std.json.object()
+    for (name, value) in fields { object.push(name, value) }
+    object.finish()
+}
+
+pub fn text(value: str) -> std.json.Value { .Str { value: value.clone() } }
+
+pub fn bool(value: bool) -> std.json.Value { .Bool { value } }
+
+pub fn int(value: i64) -> std.json.Value { std.json.Value.from_i64(value) }
+
+pub fn list(move items: Vec<std.json.Value>) -> std.json.Value { .List { items: items.items } }
+
+/// `object` with the member at `path` set to `value`; objects that are missing on the way are made.
+pub fn with(object: std.json.Value, path: [str], value: std.json.Value) -> std.json.Value {
+    if path.len == 0 { return value.clone() }
+    let known = members(object) ?? Map.new()
+    let child = known.get_cloned(path[0]) ?? .Null
+    known.insert(path[0].clone(), with(child, path[1..path.len], value))
+    from_members(known)
+}
+
+/// `value` as a JSON tree: a list from a `Vec`, an object from a record.
+pub fn tree<T: std.Json>(value: T) -> std.json.Value fails { datadog.Error } {
+    std.json.Value.parse(std.json.encode(value)) catch { bad => fail datadog.Error.Json { bad } }
+}
+
+/// `value` read as a `T`.
+pub fn typed<T: std.Json>(value: std.json.Value) -> T fails { datadog.Error } {
+    std.json.decode<T>(value.encode()) catch { bad => fail datadog.Error.Json { bad } }
+}
+
+/// The members of an object by name, and `.None` for any other value.
+pub fn members(value: std.json.Value) -> Option<Map<str, std.json.Value>> {
+    let .Object { keys, values } = value else { return .None }
+    let members: Map<str, std.json.Value> = Map.new()
+    for i in 0..keys.len() { members.insert(keys[i].clone(), values[i].clone()) }
+    .Some(members)
+}
+
+/// The object with these members.
+pub fn from_members(members: Map<str, std.json.Value>) -> std.json.Value {
+    let object = std.json.object()
+    for name in members.keys_view() {
+        if members.get_view(name) is .Some(value) { object.push(name, value) }
+    }
+    object.finish()
+}
+
+/// The members of one object that no field has claimed yet.
+pub struct Fields { priv rest: Map<str, std.json.Value> }
+
+pub fn Fields.read(bytes: [u8], mut at: u64, depth: u64) -> Fields fails { std.json.Bad } {
+    Fields { rest: std.Json.from_json_at<Map<str, std.json.Value>>(bytes, mut at, depth)? }
+}
+
+/// Claims the member `name`: absent and `null` are both `.None`.
+pub fn Fields.take<T: std.Json>(mut fields: Fields, name: str) -> Option<T> fails { std.json.Bad } {
+    let .Some(value) = fields.rest.shift_remove(name) else { return .None }
+    std.json.decode<Option<T>>(value.encode()) catch {
+        std.json.Bad { at, expected, found, .. } =>
+            fail std.json.Bad { at, field: .Some(name.clone()), expected, found }
+    }
+}
+
+/// Forgets the member `name` when it is `""`, which some endpoints send for "no value".
+pub fn Fields.drop_empty_text(mut fields: Fields, name: str) {
+    if fields.rest.get_view(name) is .Some(value) && value.as_str() == .Some("") { let _ = fields.rest.shift_remove(name) }
+}
+
+/// The members that no field claimed.
+pub fn Fields.into_rest(move fields: Fields) -> Map<str, std.json.Value> { fields.rest }
+
+/// What a codec's `absent` answers for a record that must be there.
+pub fn missing_object<T>() -> T fails { std.json.Bad } {
+    fail std.json.Bad { at: 0, field: .None, expected: "an object", found: .Missing }
+}
+
+/// Writes one object member by member.
+@derive(Copy)
+pub struct ObjectWriter { priv is_first: bool = true }
+
+pub fn ObjectWriter.begin(mut out: [u8], mut at: u64) -> ObjectWriter {
+    std.json.put(mut out, mut at, "{")
+    ObjectWriter {}
+}
+
+pub fn ObjectWriter.field<T: std.Json>(mut w: ObjectWriter, name: str, value: T, mut out: [u8], mut at: u64) {
+    if !w.is_first { std.json.put(mut out, mut at, ",") }
+    w.is_first = false
+    std.json.put_str(mut out, mut at, name)
+    std.json.put(mut out, mut at, ":")
+    std.Json.to_json(value, mut out, mut at)
+}
+
+/// Writes the member only when there is a value.
+pub fn ObjectWriter.some_field<T: std.Json>(mut w: ObjectWriter, name: str, value: Option<T>, mut out: [u8], mut at: u64) {
+    if value is .Some(present) { w.field(name, present, mut out, mut at) }
+}
+
+/// Writes the unclaimed members of `rest` after the known ones, and closes the object.
+pub fn ObjectWriter.finish(move w: ObjectWriter, rest: Map<str, std.json.Value>, mut out: [u8], mut at: u64) {
+    for name in rest.keys_view() {
+        if rest.get_view(name) is .Some(value) { w.field(name, value, mut out, mut at) }
+    }
+    std.json.put(mut out, mut at, "}")
+}

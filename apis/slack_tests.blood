@@ -1,0 +1,67 @@
+namespace datadog.slack
+
+priv const CHANNEL: str = r##"{"display":{"message":true,"mute_buttons":false,"notified":true,"snapshot":true,"tags":true},"name":"#database-alerts"}"##
+priv const CHANNELS_PATH: str = "/api/v1/integration/slack/configuration/accounts/main-account/channels"
+
+priv fn channel() -> Channel {
+    Channel {
+        name: .Some("#database-alerts"),
+        display: .Some(Display {
+            message: .Some(true),
+            mute_buttons: .Some(false),
+            notified: .Some(true),
+            snapshot: .Some(true),
+            tags: .Some(true),
+        }),
+    }
+}
+
+test "slack_api_lists_and_gets_channels" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        http.ClientStubCtrl.on_get(CHANNELS_PATH, 200, "[$CHANNEL]")
+        http.ClientStubCtrl.on_get("$CHANNELS_PATH/%23database-alerts", 200, CHANNEL)
+        assert list_channels("main-account")? == [channel()]
+        assert http.ClientStubCtrl.requests()[0].headers.get("dd-api-key") == .Some("test_api_key")
+        assert http.ClientStubCtrl.requests()[0].headers.get("dd-application-key") == .Some("test_app_key")
+        assert get_channel("main-account", "#database-alerts")? == channel()
+        assert datadog.testkit.sent() == "GET $CHANNELS_PATH\nGET $CHANNELS_PATH/%23database-alerts"
+    }
+}
+
+test "slack_api_creates_updates_and_deletes_channels" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Post, 200, CHANNEL)
+        datadog.testkit.answer(.Patch, 200, r##"{"name": "#database-alerts", "display": {"mute_buttons": true}}"##)
+        datadog.testkit.answer(.Delete, 204, "")
+        assert create_channel("main-account", channel())? == channel()
+        let updated = update_channel("main-account", "#database-alerts", Channel { display: .Some(Display { mute_buttons: .Some(true) }) })?
+        delete_channel("main-account", "#database-alerts")?
+        assert updated.display == .Some(Display { mute_buttons: .Some(true) })
+        assert datadog.testkit.sent() == std.text.join([
+            "POST $CHANNELS_PATH $CHANNEL",
+            "PATCH $CHANNELS_PATH/%23database-alerts {\"display\":{\"mute_buttons\":true}}",
+            "DELETE $CHANNELS_PATH/%23database-alerts",
+        ], "\n")
+    }
+}
+
+test "path_segments_are_percent_encoded" {
+    assert channel_path("main account", "#ops/alerts")?
+        == "/api/v1/integration/slack/configuration/accounts/main%20account/channels/%23ops%2Falerts"
+}
+
+test "a channel written again keeps the members without a field" {
+    let text = r#"{"display":{"message":true,"threads":{"on":true}},"name":"a","workspace":7}"#
+    assert std.json.encode(std.json.decode<Channel>(text)?) == text
+}
+
+test "slack_names_must_not_be_empty" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        assert (try list_channels("")) is .Err(.Config { .. })
+        assert (try get_channel("main-account", " ")) is .Err(.Config { .. })
+        assert (try create_channel("", Channel {})) is .Err(.Config { .. })
+        assert (try update_channel("main-account", "", Channel {})) is .Err(.Config { .. })
+        assert (try delete_channel("main-account", "")) is .Err(.Config { .. })
+        assert datadog.testkit.sent() == ""
+    }
+}

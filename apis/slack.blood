@@ -1,0 +1,86 @@
+/// The Slack integration: which channels of a Slack account Datadog posts to, and how.
+namespace datadog.slack
+
+priv const ACCOUNTS: str = "/api/v1/integration/slack/configuration/accounts"
+
+/// A channel. Members this package has no field for are kept in `additional`.
+@derive(std.Eq)
+pub struct Channel {
+    pub display: Option<Display> = .None,
+    pub name: Option<str> = .None,
+    pub additional: Map<str, std.json.Value> = Map.new(),
+}
+
+/// What Datadog shows in a notification.
+@derive(std.Eq)
+pub struct Display {
+    pub message: Option<bool> = .None,
+    pub mute_buttons: Option<bool> = .None,
+    pub notified: Option<bool> = .None,
+    pub snapshot: Option<bool> = .None,
+    pub tags: Option<bool> = .None,
+    pub additional: Map<str, std.json.Value> = Map.new(),
+}
+
+pub fn list_channels(account: str) -> Vec<Channel> needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(channels_path(account)?)? }
+
+pub fn get_channel(account: str, channel: str) -> Channel needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(channel_path(account, channel)?)? }
+
+pub fn create_channel(account: str, channel: Channel) -> Channel needs { datadog.Client } fails { datadog.Error } { datadog.Client.post(channels_path(account)?, channel)? }
+
+/// Changes only what `change` has a value for.
+pub fn update_channel(account: str, channel: str, change: Channel) -> Channel needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.patch(channel_path(account, channel)?, change)?
+}
+
+pub fn delete_channel(account: str, channel: str) needs { datadog.Client } fails { datadog.Error } { datadog.Client.delete(channel_path(account, channel)?)? }
+
+priv fn channels_path(account: str) -> str fails { datadog.Error } { "${datadog.endpoint(ACCOUNTS, account)?}/channels" }
+
+priv fn channel_path(account: str, channel: str) -> str fails { datadog.Error } {
+    datadog.endpoint(channels_path(account)?, channel)?
+}
+
+impl std.Json for Channel {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        let w = datadog.json.ObjectWriter.begin(mut out, mut at)
+        w.some_field("display", x.display, mut out, mut at)
+        w.some_field("name", x.name, mut out, mut at)
+        w.finish(x.additional, mut out, mut at)
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } { std.Json.from_json_at(bytes, mut at, 0)? }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let fields = datadog.json.Fields.read(bytes, mut at, depth)?
+        Channel {
+            display: fields.take("display")?,
+            name: fields.take("name")?,
+            additional: fields.into_rest(),
+        }
+    }
+    fn absent() -> Self fails { std.json.Bad } { datadog.json.missing_object()? }
+}
+
+impl std.Json for Display {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        let w = datadog.json.ObjectWriter.begin(mut out, mut at)
+        w.some_field("message", x.message, mut out, mut at)
+        w.some_field("mute_buttons", x.mute_buttons, mut out, mut at)
+        w.some_field("notified", x.notified, mut out, mut at)
+        w.some_field("snapshot", x.snapshot, mut out, mut at)
+        w.some_field("tags", x.tags, mut out, mut at)
+        w.finish(x.additional, mut out, mut at)
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } { std.Json.from_json_at(bytes, mut at, 0)? }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let fields = datadog.json.Fields.read(bytes, mut at, depth)?
+        Display {
+            message: fields.take("message")?,
+            mute_buttons: fields.take("mute_buttons")?,
+            notified: fields.take("notified")?,
+            snapshot: fields.take("snapshot")?,
+            tags: fields.take("tags")?,
+            additional: fields.into_rest(),
+        }
+    }
+    fn absent() -> Self fails { std.json.Bad } { datadog.json.missing_object()? }
+}

@@ -1,0 +1,38 @@
+/// The ways to make a configuration: in code, from the environment, and from wherever the
+/// credentials are.
+///
+/// `blood run examples.custom_config.main`
+namespace examples.custom_config
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks, http.DnsLookup, std.Log.Null, datadog.Keyring.MacOs } {
+        try {
+            let config = datadog.Config.new("your-api-key", "your-app-key").with_site("datadoghq.eu")
+            config.retry.max_retries = 5
+            config.http.total_timeout_secs = 120
+            say("In code - site: ${config.site}, URL: ${config.base_url()}")
+
+            if (try datadog.Config.from_env()) is .Ok(from_env) { say("From the environment - site: ${from_env.site}") }
+
+            // The environment first, then the keychain, then ~/.datadog-mcp/credentials.json.
+            let found = datadog.Config.from_env_or_file()?
+            say("From anywhere - site: ${found.site}")
+            provide { http.Client.Reactor(found.reactor_config()), datadog.Client.Live(found) } { count_metrics()? }
+            0
+        } catch {
+            error => {
+                std.sys.Stdio.eprintln("$error")
+                1
+            }
+        }
+    }
+}
+
+fn count_metrics() needs { datadog.Client, std.sys.Clock, std.sys.Stdio } fails { datadog.Error } {
+    let yesterday = datadog.TimestampSecs.days_ago(1)
+    let active = datadog.metrics.list_active(yesterday.value)?
+    let count = if active.metrics is .Some(names) { names.len() } else { 0 }
+    say("$count metrics reported since yesterday")
+}
+
+fn say(line: str) needs { std.sys.Stdio } { std.sys.Stdio.write_out("$line\n") ?? () }

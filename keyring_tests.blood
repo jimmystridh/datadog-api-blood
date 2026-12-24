@@ -1,0 +1,38 @@
+namespace datadog
+
+/// Answers `security` with a fixed result, for the one lookup it is meant to get.
+priv layer SecurityTool(code: u8, stdout: str, stderr: str): std.sys.Process needs { std.sys.Process } {
+    fn run_status(cmd: std.sys.Command) -> std.sys.Output fails { std.sys.IoError } {
+        let expected = ["find-generic-password", "-s", "datadog-mcp", "-a", "default", "-w"]
+        if cmd.program != "/usr/bin/security" || cmd.args != expected { fail std.sys.io(.Invalid, "unexpected command") }
+        std.sys.Output { status: .Code { code }, stdout: stdout.clone(), stderr: stderr.clone() }
+    }
+    ..
+}
+
+test "the macOS keychain entry is the output without its line end" {
+    provide { std.sys.Process.Test, SecurityTool(0, "{\"api_key\":\"a\"}\n", ""), Keyring.MacOs } {
+        let entry = Keyring.read("datadog-mcp", "default")?
+        assert entry is .Some(secret) && secret.eq_str("{\"api_key\":\"a\"}")
+    }
+}
+
+test "a missing macOS keychain entry is not a failure" {
+    provide { std.sys.Process.Test, SecurityTool(44, "", "could not be found"), Keyring.MacOs } {
+        assert Keyring.read("datadog-mcp", "default")? is .None
+    }
+}
+
+test "a macOS keychain that refuses is a failure" {
+    provide { std.sys.Process.Test, SecurityTool(51, "", "User interaction is not allowed.\n"), Keyring.MacOs } {
+        let read = try Keyring.read("datadog-mcp", "default")
+        assert read is .Err(error) && error.detail == "/usr/bin/security failed: User interaction is not allowed."
+    }
+}
+
+test "the macOS keychain layer refuses to write and shows no secret" {
+    provide { std.sys.Process.Test, Keyring.MacOs } {
+        let written = try Keyring.write("datadog-mcp", "default", std.Redacted.new("hunter2"))
+        assert written is .Err(error) && error.detail.contains("add-generic-password") && !error.detail.contains("hunter2")
+    }
+}

@@ -1,0 +1,41 @@
+/// Query strings, built one parameter at a time.
+namespace datadog
+
+/// The query string of a request: its parameters in the order they were added, form-encoded.
+@derive(std.Eq, std.Show)
+pub struct Query { priv text: str = "" }
+
+pub fn Query.new() -> Query { Query {} }
+
+/// A query of just these parameters.
+pub fn Query.of(params: [(str, str)]) -> Query {
+    let query = Query.new()
+    for (name, value) in params { query.push(name, value) }
+    query
+}
+
+/// A query of one parameter.
+pub fn Query.single(name: str, value: str) -> Query {
+    let query = Query.new()
+    query.push(name, value)
+    query
+}
+
+/// Adds `name=value`. A name may be added more than once.
+pub fn Query.push(mut q: Query, name: str, value: str) {
+    if !q.text.is_empty() { q.text.push("&") }
+    std.url.push_query(mut q.text, name, value)
+}
+
+/// Adds `name=value` with the text of `value`: a number, a bool, a timestamp.
+pub fn Query.push_show<T: std.Show>(mut q: Query, name: str, value: T) { q.push(name, "$value") }
+
+/// Adds `name=value` when there is a value; an absent one leaves the parameter out.
+pub fn Query.push_some<T: std.Show>(mut q: Query, name: str, value: Option<T>) {
+    if value is .Some(present) { q.push(name, "$present") }
+}
+
+pub fn Query.is_empty(q: Query) -> bool { q.text.is_empty() }
+
+/// The encoded text, without a leading `?`.
+pub fn Query.as_str(q: Query) -> str { q.text.clone() }

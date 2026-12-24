@@ -1,0 +1,40 @@
+/// Experiments: their life cycle, results and diagnostics.
+namespace datadog.experiments
+
+priv const EXPERIMENTS: str = "/api/v2/experiments"
+
+pub fn list(query: datadog.Query) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get_with_query(EXPERIMENTS, query)? }
+
+pub fn get(experiment_id: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(datadog.endpoint(EXPERIMENTS, experiment_id)?)? }
+
+pub fn get_results(experiment_id: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get("${datadog.endpoint(EXPERIMENTS, experiment_id)?}/results")? }
+
+pub fn get_diagnostics(experiment_id: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.get("${datadog.endpoint(EXPERIMENTS, experiment_id)?}/diagnostics")?
+}
+
+pub fn create(attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.post(EXPERIMENTS, datadog.json_api_document("experiments", attributes)?)?
+}
+
+pub fn start(experiment_id: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    let request = datadog.json.object([("id", datadog.json.text(experiment_id)), ("type", datadog.json.text("start-experiment-request"))])
+    datadog.Client.post("${datadog.endpoint(EXPERIMENTS, experiment_id)?}/start", datadog.json.object([("data", request)]))?
+}
+
+/// Ends the experiment and records the variant that won.
+pub fn conclude(experiment_id: str, winning_variant: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    let attributes = datadog.json.object([("decision_variant_key", datadog.json.text(winning_variant))])
+    datadog.Client.post(
+        "${datadog.endpoint(EXPERIMENTS, experiment_id)?}/conclude",
+        datadog.json_api_update("conclude-experiment-request", experiment_id, attributes)?,
+    )?
+}
+
+pub fn cancel(experiment_id: str, reason: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    let attributes = datadog.json.object([("reason", datadog.json.text(reason))])
+    datadog.Client.post(
+        "${datadog.endpoint(EXPERIMENTS, experiment_id)?}/cancel",
+        datadog.json_api_update("cancel-experiment-request", experiment_id, attributes)?,
+    )?
+}

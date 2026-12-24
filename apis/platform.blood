@@ -1,0 +1,21 @@
+/// Lookups across products: events, incidents, hosts, processes, the software catalog, users and
+/// the audit trail.
+namespace datadog.platform
+
+pub fn search_events(search: datadog.EventSearch) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.post_search("/api/v2/events/search", search.to_body()?)? }
+
+pub fn get_incident(incident_id: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(datadog.endpoint("/api/v2/incidents", incident_id)?)? }
+
+pub fn search_incidents(query: datadog.Query) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get_with_query("/api/v2/incidents/search", query)? }
+
+pub fn search_hosts(query: datadog.Query) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get_with_query("/api/v1/hosts", query)? }
+
+pub fn search_processes(query: datadog.Query) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get_with_query("/api/v2/processes", query)? }
+
+pub fn list_catalog_entities(query: datadog.Query) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get_with_query("/api/v2/catalog/entity", query)? }
+
+pub fn search_users(query: datadog.Query) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get_with_query("/api/v2/users", query)? }
+
+pub fn search_audit_events(search: datadog.EventSearch) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.post_search("/api/v2/audit/events/search", search.to_body()?)?
+}

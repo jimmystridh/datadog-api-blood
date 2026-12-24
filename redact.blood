@@ -1,0 +1,99 @@
+/// Removal of credentials from text that ends up in errors and logs.
+namespace datadog
+
+priv const REDACTED: str = "[REDACTED]"
+
+priv const CREDENTIAL_NAMES: [str; 8] = [
+    "dd-api-key", "dd-application-key", "dd_api_key", "dd_app_key", "api_key", "app_key", "apikey", "appkey",
+]
+
+/// `text` with the value of every `api_key: …`, `"app_key": "…"`, `DD_API_KEY=…` and the like
+/// replaced, and with the configured keys replaced wherever they stand.
+priv fn redact(text: str, config: Config) -> str {
+    without_key(without_key(redact_labelled(text), config.api_key), config.app_key)
+}
+
+priv fn without_key(text: str, key: std.Redacted<str>) -> str {
+    let secret = key.expose()
+    if secret.is_empty() { text.clone() } else { text.replace(secret, REDACTED) }
+}
+
+priv fn redact_labelled(text: str) -> str {
+    let out = ""
+    let copied: u64 = 0
+    let at: u64 = 0
+    while at < text.len() {
+        if labelled_value_at(text, at) is .Some(found) {
+            out.push(text[copied..found.start])
+            out.push("\"${text[at..found.name_end]}\": \"$REDACTED\"")
+            copied = found.end
+            at = found.end
+        } else {
+            at += 1
+        }
+    }
+    out.push(text[copied..text.len()])
+    out
+}
+
+@derive(Copy)
+priv struct LabelledValue { start: u64, name_end: u64, end: u64 }
+
+/// The credential name at `at` with the value it labels: `start` is where the name's quote or the
+/// name itself begins, and `end` is just past the value and its quotes.
+priv fn labelled_value_at(text: str, at: u64) -> Option<LabelledValue> {
+    let bytes: [u8] = text
+    let .Some(name) = credential_name_at(bytes, at) else { return .None }
+    let name_end = at + name.len()
+    let quoted_name = at > 0 && bytes[at - 1] == '"' && name_end < bytes.len && bytes[name_end] == '"'
+    let separator = skip_blank(bytes, if quoted_name { name_end + 1 } else { name_end })
+    if separator >= bytes.len || (bytes[separator] != ':' && bytes[separator] != '=') { return .None }
+    let value = skip_blank(bytes, separator + 1)
+    if value >= bytes.len { return .None }
+    let end = value_end(bytes, value)
+    if end == value { return .None }
+    .Some(LabelledValue { start: if quoted_name { at - 1 } else { at }, name_end, end })
+}
+
+priv fn credential_name_at(bytes: [u8], at: u64) -> Option<str> {
+    for name in CREDENTIAL_NAMES {
+        if at + name.len() <= bytes.len && equals_ignoring_case(bytes[at..at + name.len()], name) {
+            return .Some(name.clone())
+        }
+    }
+    .None
+}
+
+priv fn equals_ignoring_case(bytes: [u8], lowercase: str) -> bool {
+    let expected: [u8] = lowercase
+    for i in 0..bytes.len {
+        let byte = if bytes[i] >= 'A' && bytes[i] <= 'Z' { bytes[i] + 32 } else { bytes[i] }
+        if byte != expected[i] { return false }
+    }
+    true
+}
+
+priv fn skip_blank(bytes: [u8], from: u64) -> u64 {
+    let at = from
+    while at < bytes.len && is_blank(bytes[at]) { at += 1 }
+    at
+}
+
+priv fn is_blank(byte: u8) -> bool { byte == ' ' || byte == '\t' || byte == '\n' || byte == '\r' }
+
+/// A quoted value ends at its closing quote, or at the end of the text when that was cut off.
+priv fn value_end(bytes: [u8], value: u64) -> u64 {
+    let quote = bytes[value]
+    let at = value
+    if quote == '"' || quote == '\'' {
+        at += 1
+        while at < bytes.len && bytes[at] != quote { at += 1 }
+        return std.num.min(at + 1, bytes.len)
+    }
+    while at < bytes.len && !ends_bare_value(bytes[at]) { at += 1 }
+    at
+}
+
+priv fn ends_bare_value(byte: u8) -> bool {
+    is_blank(byte) || byte == ',' || byte == '}' || byte == '"' || byte == '\''
+}

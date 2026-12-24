@@ -1,0 +1,36 @@
+namespace datadog
+
+test "dashboard_patch_preserves_unknown_fields" {
+    let document: DashboardDocument = std.json.decode(r#"{"id":"abc","title":"Before","widgets":[],"future_field":{"kept":true}}"#)?
+    document.apply_patch(DashboardPatch { title: .Some("After") })?
+    assert std.json.encode(document.into_update_payload()) == r#"{"title":"After","widgets":[],"future_field":{"kept":true}}"#
+}
+
+test "synthetics_patch_updates_nested_fields_losslessly" {
+    let document: SyntheticsTestDocument = std.json.decode(r#"{
+        "public_id": "test-1", "name": "Before",
+        "options": {"tick_every": 60, "future_option": true},
+        "config": {"request": {"url": "https://old", "method": "GET"}},
+        "future_field": 42
+    }"#)?
+    document.apply_patch(SyntheticsTestPatch { url: .Some("https://new"), tick_every: .Some(300) })?
+    assert testkit.same_json(std.json.encode(document.into_update_payload()), r#"{
+        "name": "Before",
+        "options": {"tick_every": 300, "future_option": true},
+        "config": {"request": {"url": "https://new", "method": "GET"}},
+        "future_field": 42
+    }"#)
+}
+
+test "a synthetics test without the object to change is refused" {
+    let document: SyntheticsTestDocument = std.json.decode(r#"{"config":{}}"#)?
+    let changed = try document.apply_patch(SyntheticsTestPatch { url: .Some("https://new") })
+    assert changed is .Err(error) && "$error" == "Invalid response format: Synthetics response has no config.request object"
+}
+
+test "a new dashboard sends a missing description as null" {
+    let dashboard = DashboardDocument.new("Ops", "ordered", [], .None)?
+    assert std.json.encode(dashboard) == r#"{"title":"Ops","layout_type":"ordered","widgets":[],"description":null}"#
+    assert dashboard.title() == .Some("Ops") && dashboard.layout_type() == .Some("ordered")
+    assert dashboard.id() == .None && dashboard.widget_count() == 0
+}

@@ -1,0 +1,62 @@
+namespace datadog.widgets
+
+test "widget_note_roundtrip" {
+    let widget = Widget {
+        definition: .Note(Note {
+            content: "Hello world",
+            background_color: .Some("white"),
+            font_size: .Some("16"),
+            text_align: .Some("center"),
+        }),
+        id: .Some(42),
+    }
+    let text = std.json.encode(widget)
+    assert text == r#"{"definition":{"type":"note","content":"Hello world","background_color":"white","font_size":"16","text_align":"center"},"id":42}"#
+    assert std.json.decode<Widget>(text)? == widget
+}
+
+test "widget_timeseries_roundtrip" {
+    let widget = Widget {
+        definition: .Timeseries(Timeseries {
+            requests: [TimeseriesRequest { q: .Some("avg:system.cpu.user{*}"), display_type: .Some("line") }],
+            title: .Some("CPU Usage"),
+            show_legend: .Some(true),
+        }),
+    }
+    let text = std.json.encode(widget)
+    assert text == r#"{"definition":{"type":"timeseries","requests":[{"q":"avg:system.cpu.user{*}","display_type":"line"}],"title":"CPU Usage","show_legend":true}}"#
+    assert std.json.decode<Widget>(text)? == widget
+}
+
+test "widget_unknown_type_fallback" {
+    let text = r#"{"definition":{"type":"future_widget_type","data":"test"},"id":1}"#
+    let widget = std.json.decode<Widget>(text)?
+    assert widget.definition is .Other { json } && json.get_view("data") is .Some(data) && data.as_str() == .Some("test")
+    assert std.json.encode(widget) == text
+}
+
+test "every typed widget keeps its members, also inside a group" {
+    let text = """
+        {"definition": {"type": "group", "layout_type": "ordered", "title": "All", "widgets": [
+            {"definition": {"type": "query_value", "requests": [{"q": "a", "aggregator": "last"}], "precision": 2, "autoscale": false}},
+            {"definition": {"type": "toplist", "requests": [{"queries": [{"name": "q1"}], "formulas": [{"formula": "q1"}]}]}},
+            {"definition": {"type": "query_table", "requests": [{"q": "b"}], "title": "T"}},
+            {"definition": {"type": "heatmap", "requests": [{"q": "c", "style": {"palette": "cool"}}]}},
+            {"definition": {"type": "group", "layout_type": "ordered", "widgets": []}},
+            {"definition": {"type": "sunburst", "requests": []}, "layout": {"x": 0, "y": 1, "width": 2, "height": 3}}
+        ]}}
+        """
+    let widget = std.json.decode<Widget>(text)?
+    assert datadog.testkit.same_json(std.json.encode(widget), text)
+    let .Group(group) = widget.definition else { assert false; return }
+    assert group.widgets.len() == 6
+    assert group.widgets[0].definition is .QueryValue(value) && value.precision == .Some(2)
+    assert group.widgets[5].layout == .Some(Layout { x: 0, y: 1, width: 2, height: 3 })
+}
+
+test "a widget without a type, or without what its type needs, is refused" {
+    assert (try std.json.decode<Widget>(r#"{"definition": {"content": "x"}}"#)) is .Err
+    assert (try std.json.decode<Widget>(r#"{"definition": {"type": "note"}}"#)) is .Err
+    assert (try std.json.decode<Widget>(r#"{"id": 1}"#)) is .Err
+    assert (try std.json.decode<Widget>(r#"{"definition": []}"#)) is .Err
+}

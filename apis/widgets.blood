@@ -1,0 +1,157 @@
+/// Dashboard widgets with typed definitions for the common types. Any other type keeps its JSON.
+namespace datadog.widgets
+
+@derive(std.Eq, std.Json)
+pub struct Widget {
+    pub definition: Definition,
+    @std.Json(omit_empty: true) pub layout: Option<Layout> = .None,
+    @std.Json(omit_empty: true) pub id: Option<i64> = .None,
+}
+
+@derive(Copy, std.Eq, std.Json, std.Show)
+pub struct Layout {
+    pub x: i64,
+    pub y: i64,
+    pub width: i64,
+    pub height: i64,
+}
+
+/// What a widget shows; the wire tells them apart by `type`.
+@derive(std.Eq)
+pub enum Definition {
+    Timeseries(Timeseries),
+    QueryValue(QueryValue),
+    Toplist(Toplist),
+    QueryTable(QueryTable),
+    Heatmap(Heatmap),
+    Note(Note),
+    Group(Group),
+    /// A type without a variant here, as Datadog sent it.
+    Other { json: std.json.Value },
+}
+
+@derive(std.Eq, std.Json)
+pub struct Timeseries {
+    pub requests: Vec<TimeseriesRequest>,
+    @std.Json(omit_empty: true) pub title: Option<str> = .None,
+    @std.Json(omit_empty: true) pub show_legend: Option<bool> = .None,
+    @std.Json(omit_empty: true) pub legend_size: Option<str> = .None,
+}
+
+@derive(std.Eq, std.Json)
+pub struct TimeseriesRequest {
+    @std.Json(omit_empty: true) pub q: Option<str> = .None,
+    @std.Json(omit_empty: true) pub queries: Option<Vec<std.json.Value>> = .None,
+    @std.Json(omit_empty: true) pub formulas: Option<Vec<std.json.Value>> = .None,
+    @std.Json(omit_empty: true) pub display_type: Option<str> = .None,
+    @std.Json(omit_empty: true) pub style: Option<std.json.Value> = .None,
+}
+
+@derive(std.Eq, std.Json)
+pub struct QueryValue {
+    pub requests: Vec<QueryValueRequest>,
+    @std.Json(omit_empty: true) pub title: Option<str> = .None,
+    @std.Json(omit_empty: true) pub precision: Option<i64> = .None,
+    @std.Json(omit_empty: true) pub autoscale: Option<bool> = .None,
+}
+
+@derive(std.Eq, std.Json)
+pub struct QueryValueRequest {
+    @std.Json(omit_empty: true) pub q: Option<str> = .None,
+    @std.Json(omit_empty: true) pub queries: Option<Vec<std.json.Value>> = .None,
+    @std.Json(omit_empty: true) pub formulas: Option<Vec<std.json.Value>> = .None,
+    @std.Json(omit_empty: true) pub aggregator: Option<str> = .None,
+}
+
+@derive(std.Eq, std.Json)
+pub struct Toplist {
+    pub requests: Vec<QueryRequest>,
+    @std.Json(omit_empty: true) pub title: Option<str> = .None,
+}
+
+@derive(std.Eq, std.Json)
+pub struct QueryTable {
+    pub requests: Vec<QueryRequest>,
+    @std.Json(omit_empty: true) pub title: Option<str> = .None,
+}
+
+/// The query of a toplist or a table.
+@derive(std.Eq, std.Json)
+pub struct QueryRequest {
+    @std.Json(omit_empty: true) pub q: Option<str> = .None,
+    @std.Json(omit_empty: true) pub queries: Option<Vec<std.json.Value>> = .None,
+    @std.Json(omit_empty: true) pub formulas: Option<Vec<std.json.Value>> = .None,
+}
+
+@derive(std.Eq, std.Json)
+pub struct Heatmap {
+    pub requests: Vec<HeatmapRequest>,
+    @std.Json(omit_empty: true) pub title: Option<str> = .None,
+}
+
+@derive(std.Eq, std.Json)
+pub struct HeatmapRequest {
+    @std.Json(omit_empty: true) pub q: Option<str> = .None,
+    @std.Json(omit_empty: true) pub style: Option<std.json.Value> = .None,
+}
+
+@derive(std.Eq, std.Json, std.Show)
+pub struct Note {
+    pub content: str,
+    @std.Json(omit_empty: true) pub background_color: Option<str> = .None,
+    @std.Json(omit_empty: true) pub font_size: Option<str> = .None,
+    @std.Json(omit_empty: true) pub text_align: Option<str> = .None,
+    @std.Json(omit_empty: true) pub show_tick: Option<bool> = .None,
+    @std.Json(omit_empty: true) pub tick_pos: Option<str> = .None,
+    @std.Json(omit_empty: true) pub tick_edge: Option<str> = .None,
+}
+
+@derive(std.Eq, std.Json)
+pub struct Group {
+    pub layout_type: str,
+    pub widgets: Vec<Widget>,
+    @std.Json(omit_empty: true) pub title: Option<str> = .None,
+}
+
+impl std.Json for Definition {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        match x {
+            .Timeseries(definition) => put_tagged("timeseries", definition, mut out, mut at),
+            .QueryValue(definition) => put_tagged("query_value", definition, mut out, mut at),
+            .Toplist(definition) => put_tagged("toplist", definition, mut out, mut at),
+            .QueryTable(definition) => put_tagged("query_table", definition, mut out, mut at),
+            .Heatmap(definition) => put_tagged("heatmap", definition, mut out, mut at),
+            .Note(definition) => put_tagged("note", definition, mut out, mut at),
+            .Group(definition) => put_tagged("group", definition, mut out, mut at),
+            .Other { json } => std.Json.to_json(json, mut out, mut at),
+        }
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } { std.Json.from_json_at(bytes, mut at, 0)? }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let start = at
+        let json = std.Json.from_json_at<std.json.Value>(bytes, mut at, depth)?
+        let again = start
+        let kind = if json.get_view("type") is .Some(tag) { tag.as_str() ?? "" } else { "" }
+        match kind {
+            "timeseries" => .Timeseries(std.Json.from_json_at(bytes, mut again, depth)?),
+            "query_value" => .QueryValue(std.Json.from_json_at(bytes, mut again, depth)?),
+            "toplist" => .Toplist(std.Json.from_json_at(bytes, mut again, depth)?),
+            "query_table" => .QueryTable(std.Json.from_json_at(bytes, mut again, depth)?),
+            "heatmap" => .Heatmap(std.Json.from_json_at(bytes, mut again, depth)?),
+            "note" => .Note(std.Json.from_json_at(bytes, mut again, depth)?),
+            "group" => .Group(std.Json.from_json_at(bytes, mut again, depth)?),
+            "" => fail std.json.Bad { at: start, field: .Some("type"), expected: "a widget type", found: .Missing },
+            _ => .Other { json },
+        }
+    }
+    fn absent() -> Self fails { std.json.Bad } { datadog.json.missing_object()? }
+}
+
+/// Writes `definition` as an object that starts with its `type`.
+priv fn put_tagged<T: std.Json>(kind: str, definition: T, mut out: [u8], mut at: u64) {
+    let object = std.json.encode(definition)
+    std.json.put(mut out, mut at, r#"{"type":"#)
+    std.json.put_str(mut out, mut at, kind)
+    if object != "{}" { std.json.put(mut out, mut at, ",") }
+    std.json.put(mut out, mut at, object[1..object.len()])
+}

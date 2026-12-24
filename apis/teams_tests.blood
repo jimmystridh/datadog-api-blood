@@ -1,0 +1,11 @@
+namespace datadog.teams
+
+test "test_teams_api_list" {
+    provide { std.sys.Clock.Test, std.Log.Null, http.Client.Stub(.empty()), datadog.Client.Live(datadog.testkit.eu_config()) } {
+        datadog.testkit.answer(.Get, 200, r#"{"data": [{"id": "team-001", "attributes": {"name": "Platform Engineering", "handle": "platform-eng"}}]}"#)
+        let response = list(datadog.NumberedPage.first())?
+        assert datadog.testkit.sent() == "GET /api/v2/team?page%5Bnumber%5D=1&page%5Bsize%5D=100"
+        let team = Team { id: .Some("team-001"), attributes: .Some(Attributes { name: .Some("Platform Engineering"), handle: .Some("platform-eng") }) }
+        assert response == ListResponse { data: .Some([team]) }
+    }
+}

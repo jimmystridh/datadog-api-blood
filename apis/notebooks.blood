@@ -1,0 +1,41 @@
+/// Notebooks: list, search, read, create, replace and delete.
+namespace datadog.notebooks
+
+priv const NOTEBOOKS: str = "/api/v1/notebooks"
+
+@derive(std.Eq, std.Json)
+pub struct ListResponse { pub data: Option<Vec<Notebook>> = .None }
+
+@derive(std.Eq, std.Json)
+pub struct Notebook {
+    pub id: Option<i64> = .None,
+    pub attributes: Option<Attributes> = .None,
+}
+
+@derive(std.Eq, std.Json)
+pub struct Attributes {
+    pub name: Option<str> = .None,
+    pub author: Option<datadog.Creator> = .None,
+    pub cells: Option<Vec<std.json.Value>> = .None,
+    pub created: Option<str> = .None,
+    pub modified: Option<str> = .None,
+}
+
+pub fn list() -> ListResponse needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(NOTEBOOKS)? }
+
+/// The notebooks that match `query`: `query`, `author_handle`, `start`, `count`, `sort_field` and
+/// others that Datadog documents.
+pub fn search(query: datadog.Query) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get_with_query(NOTEBOOKS, query)? }
+
+pub fn get(notebook_id: str) -> std.json.Value needs { datadog.Client } fails { datadog.Error } { datadog.Client.get(datadog.endpoint(NOTEBOOKS, notebook_id)?)? }
+
+pub fn create(attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.post(NOTEBOOKS, datadog.json_api_document("notebooks", attributes)?)?
+}
+
+/// Replaces the notebook: cells that `attributes` leaves out are deleted.
+pub fn update(notebook_id: str, attributes: std.json.Value) -> std.json.Value needs { datadog.Client } fails { datadog.Error } {
+    datadog.Client.put(datadog.endpoint(NOTEBOOKS, notebook_id)?, datadog.json_api_document("notebooks", attributes)?)?
+}
+
+pub fn delete(notebook_id: str) needs { datadog.Client } fails { datadog.Error } { datadog.Client.delete(datadog.endpoint(NOTEBOOKS, notebook_id)?)? }

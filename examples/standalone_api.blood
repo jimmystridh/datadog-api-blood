@@ -1,0 +1,41 @@
+/// Reads monitors, dashboards, metrics and Synthetics tests through one client.
+///
+/// `blood run examples.standalone_api.main`
+namespace examples.standalone_api
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks, http.DnsLookup, std.Log.Null } {
+        try {
+            let config = datadog.Config.from_env()?
+            provide { http.Client.Reactor(config.reactor_config()), datadog.Client.Live(config) } { report()? }
+            0
+        } catch {
+            error => {
+                std.sys.Stdio.eprintln("$error")
+                1
+            }
+        }
+    }
+}
+
+fn report() needs { datadog.Client, std.sys.Clock, std.sys.Stdio } fails { datadog.Error } {
+    let monitors = datadog.monitors.list()?
+    let alerting: u64 = 0
+    for monitor in monitors {
+        if monitor.overall_state == .Some("Alert") { alerting += 1 }
+    }
+    say("Monitors: ${monitors.len()}, of which $alerting alert")
+
+    let dashboards = datadog.dashboards.list()?.dashboards ?? []
+    say("Dashboards: ${dashboards.len()}")
+
+    let now = datadog.TimestampSecs.now()
+    let cpu = datadog.metrics.query(now.value - 3_600, now.value, "avg:system.cpu.user{*}")?
+    let series = if cpu.data is .Some(data) { data.attributes.series.len() } else { 0 }
+    say("Series of CPU use in the last hour: $series")
+
+    let tests = datadog.synthetics.list()?.tests ?? []
+    say("Synthetics tests: ${tests.len()}")
+}
+
+fn say(line: str) needs { std.sys.Stdio } { std.sys.Stdio.write_out("$line\n") ?? () }

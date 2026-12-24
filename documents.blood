@@ -1,0 +1,128 @@
+/// Dashboards and Synthetics tests as Datadog sent them, for changes that must not lose a member
+/// this package has no field for.
+namespace datadog
+
+/// Members Datadog sets on a dashboard and does not take back.
+priv const DASHBOARD_READ_ONLY: [str; 5] = ["id", "author_handle", "created_at", "modified_at", "url"]
+priv const SYNTHETICS_READ_ONLY: [str; 3] = ["public_id", "created_at", "modified_at"]
+
+/// A dashboard with every member it came with.
+@derive(std.Eq, std.Json)
+@std.Json(transparent: true)
+pub struct DashboardDocument { priv members: Map<str, std.json.Value> }
+
+/// What to change in a dashboard; `.None` keeps what is there.
+@derive(std.Eq)
+pub struct DashboardPatch {
+    pub title: Option<str> = .None,
+    pub widgets: Option<Vec<std.json.Value>> = .None,
+}
+
+pub fn DashboardDocument.new(
+    title: str,
+    layout_type: str,
+    widgets: Vec<std.json.Value>,
+    description: Option<str>,
+) -> DashboardDocument fails { Error } {
+    let members: Map<str, std.json.Value> = Map.new()
+    members.insert("title", json.text(title))
+    members.insert("layout_type", json.text(layout_type))
+    members.insert("widgets", json.tree(widgets)?)
+    members.insert("description", json.tree(description)?)
+    DashboardDocument { members }
+}
+
+pub fn DashboardDocument.get(d: DashboardDocument, name: str) -> Option<std.json.Value> { d.members.get_cloned(name) }
+
+/// The document read as a `T`, such as [[datadog.dashboards.Dashboard]].
+pub fn DashboardDocument.typed<T: std.Json>(d: DashboardDocument) -> T fails { Error } {
+    json.typed(json.from_members(d.members))?
+}
+
+pub fn DashboardDocument.id(d: DashboardDocument) -> Option<str> { text_member(d.members, "id") }
+
+pub fn DashboardDocument.title(d: DashboardDocument) -> Option<str> { text_member(d.members, "title") }
+
+pub fn DashboardDocument.layout_type(d: DashboardDocument) -> Option<str> { text_member(d.members, "layout_type") }
+
+pub fn DashboardDocument.widget_count(d: DashboardDocument) -> u64 {
+    if d.members.get_view("widgets") is .Some(widgets) && widgets.is_array() { widgets.len() } else { 0 }
+}
+
+pub fn DashboardDocument.apply_patch(mut d: DashboardDocument, patch: DashboardPatch) fails { Error } {
+    if patch.title is .Some(title) { d.members.insert("title", json.text(title)) }
+    if patch.widgets is .Some(widgets) { d.members.insert("widgets", json.tree(widgets)?) }
+}
+
+/// The document without the members that an update may not send.
+pub fn DashboardDocument.into_update_payload(move d: DashboardDocument) -> DashboardDocument {
+    for name in DASHBOARD_READ_ONLY { let _ = d.members.shift_remove(name) }
+    d
+}
+
+/// A Synthetics test with every member it came with.
+@derive(std.Eq, std.Json)
+@std.Json(transparent: true)
+pub struct SyntheticsTestDocument { priv members: Map<str, std.json.Value> }
+
+/// What to change in a Synthetics test; `.None` keeps what is there.
+@derive(std.Eq, std.Show)
+pub struct SyntheticsTestPatch {
+    pub name: Option<str> = .None,
+    pub url: Option<str> = .None,
+    pub locations: Option<Vec<str>> = .None,
+    pub message: Option<str> = .None,
+    pub tags: Option<Vec<str>> = .None,
+    pub tick_every: Option<i64> = .None,
+}
+
+pub fn SyntheticsTestDocument.get(d: SyntheticsTestDocument, name: str) -> Option<std.json.Value> {
+    d.members.get_cloned(name)
+}
+
+pub fn SyntheticsTestDocument.public_id(d: SyntheticsTestDocument) -> Option<str> { text_member(d.members, "public_id") }
+
+pub fn SyntheticsTestDocument.name(d: SyntheticsTestDocument) -> Option<str> { text_member(d.members, "name") }
+
+pub fn SyntheticsTestDocument.status(d: SyntheticsTestDocument) -> Option<str> { text_member(d.members, "status") }
+
+/// `api`, `browser` or `mobile`.
+pub fn SyntheticsTestDocument.test_type(d: SyntheticsTestDocument) -> Option<str> { text_member(d.members, "type") }
+
+pub fn SyntheticsTestDocument.apply_patch(mut d: SyntheticsTestDocument, patch: SyntheticsTestPatch) fails { Error } {
+    if patch.name is .Some(name) { d.members.insert("name", json.text(name)) }
+    if patch.locations is .Some(locations) { d.members.insert("locations", json.tree(locations)?) }
+    if patch.message is .Some(message) { d.members.insert("message", json.text(message)) }
+    if patch.tags is .Some(tags) { d.members.insert("tags", json.tree(tags)?) }
+    if patch.tick_every is .Some(seconds) { set_within(mut d.members, ["options"], "tick_every", json.int(seconds))? }
+    if patch.url is .Some(url) { set_within(mut d.members, ["config", "request"], "url", json.text(url))? }
+}
+
+/// The document without the members that an update may not send.
+pub fn SyntheticsTestDocument.into_update_payload(move d: SyntheticsTestDocument) -> SyntheticsTestDocument {
+    for name in SYNTHETICS_READ_ONLY { let _ = d.members.shift_remove(name) }
+    d
+}
+
+priv fn text_member(members: Map<str, std.json.Value>, name: str) -> Option<str> {
+    if members.get_view(name) is .Some(value) { value.as_str() } else { .None }
+}
+
+/// Sets `name` in the object that `path` leads to. Every object on the way must be there.
+priv fn set_within(mut members: Map<str, std.json.Value>, path: Vec<str>, name: str, value: std.json.Value) fails { Error } {
+    if !set_if_present(mut members, path, name, value) {
+        fail Error.InvalidResponse { message: "Synthetics response has no ${std.text.join(path, ".")} object" }
+    }
+}
+
+priv fn set_if_present(mut members: Map<str, std.json.Value>, path: [str], name: str, value: std.json.Value) -> bool {
+    if path.len == 0 {
+        members.insert(name.clone(), value.clone())
+        return true
+    }
+    let .Some(child) = members.get_view(path[0]) else { return false }
+    let .Some(nested) = json.members(child) else { return false }
+    if !set_if_present(mut nested, path[1..path.len], name, value) { return false }
+    members.insert(path[0].clone(), json.from_members(nested))
+    true
+}
