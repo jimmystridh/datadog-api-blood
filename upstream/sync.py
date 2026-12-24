@@ -1,5 +1,6 @@
 """Compare this port with a version of the Rust crate it comes from.
 
+    uv run --no-project upstream/sync.py --check                # the recorded commit
     uv run --no-project upstream/sync.py --check --source DIR   # a folder with the crate
     uv run --no-project upstream/sync.py --check --ref REF      # a commit, tag or branch
     uv run --no-project upstream/sync.py --write --source DIR   # record what was ported
@@ -227,11 +228,13 @@ def main() -> int:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--check", action="store_true", help="report every difference")
     mode.add_argument("--write", action="store_true", help="make the source the version that was ported")
-    source = parser.add_mutually_exclusive_group(required=True)
+    source = parser.add_mutually_exclusive_group()
     source.add_argument("--source", type=Path, help="folder of the crate, or of its repository")
     source.add_argument("--ref", help="commit, tag or branch in the repository")
     parser.add_argument("--repository", help="where to fetch --ref from, when not the recorded address")
     options = parser.parse_args()
+    if options.write and not (options.source or options.ref):
+        parser.error("--write needs --source or --ref")
 
     snapshot = {"files": {}, "api": {}, "tests": {}} | json.loads(SNAPSHOT.read_text())
     recorded = snapshot["upstream"]
@@ -239,7 +242,7 @@ def main() -> int:
     if options.source:
         files, label = files_in_folder(options.source.resolve()), "the folder"
     else:
-        files, commit = files_at_ref(options.repository or recorded["repository"], options.ref)
+        files, commit = files_at_ref(options.repository or recorded["repository"], options.ref or recorded["commit"])
         label = commit
     actual = describe(files)
 

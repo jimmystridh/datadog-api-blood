@@ -2,8 +2,8 @@
   "upstream": {
     "repository": "https://github.com/jimmystridh/datadog-mcp",
     "folder": "datadog-api",
-    "commit": "9cc3d8468c01a0253c2549bb82ff86c2014afbff",
-    "uncommitted_changes": true,
+    "commit": "adbdf2998227e0c94fc1a6462f44171b95d00d2e",
+    "uncommitted_changes": false,
     "version": "0.2.0",
     "ported_on": "2026-12-24"
   },

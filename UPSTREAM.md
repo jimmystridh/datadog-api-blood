@@ -4,12 +4,10 @@
 |---|---|
 | Repository | https://github.com/jimmystridh/datadog-mcp, folder `datadog-api` |
 | Version | 0.2.0 (crates.io has 0.1.1, which is older) |
-| Commit | **None yet.** The source was an uncommitted working tree on top of `9cc3d8468c01a0253c2549bb82ff86c2014afbff` |
+| Commit | `adbdf2998227e0c94fc1a6462f44171b95d00d2e` |
 | Ported | 2026-12-24 |
 
-The commit alone does not contain what was ported: the working tree adds 16 API modules and the shared request layer,
-and it corrects the mistakes that this port found in the crate.
-`upstream/snapshot.json` therefore has the SHA-256 of all 60 files, the public API with the Blood counterpart of every
+`upstream/snapshot.json` has the SHA-256 of all 60 files, the public API with the Blood counterpart of every
 item, and every test with its Blood test or the reason for having none.
 
 ## Sync with the Rust crate
@@ -17,16 +15,14 @@ item, and every test with its Blood test or the reason for having none.
 1. Compare. Exit status 1 means that something differs.
 
    ```sh
+   uv run --no-project upstream/sync.py --check                                # the recorded commit, as CI does
    uv run --no-project upstream/sync.py --check --source PATH_TO_DATADOG_MCP   # a folder
    uv run --no-project upstream/sync.py --check --ref main                     # a commit, tag or branch
    ```
 
    `--ref` clones the repository with your own Git access. Add `--repository PATH` to use a clone that you have.
-
-   Once the working tree is committed, run it with that commit. If it reports no drift, the commit is what was ported:
-   record it with `--write --ref COMMIT` and update the table above. Until then, `--ref 9cc3d84` reports drift.
 2. Port each change that it lists, with its tests. A ported test has the name of the Rust test.
-3. Run `--write` with the same source. It keeps the mapping, and it finds ported tests by their names.
+3. Run `--write` with the same source, and update the table above. It keeps the mapping, and it finds ported tests by their names.
 4. The output now lists each new item without a counterpart as a mapping fault. In `upstream/snapshot.json`, give it
    `"blood": "datadog.module.name"`, or `"reason": "..."` if it has no counterpart.
 5. Run `blood check`, `blood lint`, `blood test`, and `--check` again.
