@@ -44,6 +44,7 @@ jobs:
           tar -xzf "$archive" -C blood-sdk
           echo "$RUNNER_TEMP/blood-sdk" >> "$GITHUB_PATH"
       - run: blood --version
+      - run: blood pkg fetch
       - run: blood check
       - run: blood lint
       - run: blood test

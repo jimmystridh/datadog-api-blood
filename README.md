@@ -8,6 +8,7 @@ conditional requests, and all nine Datadog sites.
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
+blood pkg fetch
 blood test
 blood check && blood lint
 ```
