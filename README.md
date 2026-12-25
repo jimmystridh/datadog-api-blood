@@ -3,7 +3,7 @@
 [![CI](https://github.com/jimmystridh/datadog-api-blood/actions/workflows/ci.yml/badge.svg)](https://github.com/jimmystridh/datadog-api-blood/actions/workflows/ci.yml)
 
 A port of the Rust crate [datadog-api](https://github.com/jimmystridh/datadog-mcp/tree/main/datadog-api) to
-[Blood](https://github.com/anomalyco/blood) 0.0.22: a typed client for the Datadog API, with retries, rate limiting,
+[Blood](https://github.com/anomalyco/blood) 0.0.23: a typed client for the Datadog API, with retries, rate limiting,
 conditional requests, and all nine Datadog sites.
 
 ```sh
@@ -47,13 +47,13 @@ pub fn main() -> u8 {
 
 ## Install
 
-Use Blood 0.0.22 and Clang 16 or newer. Add the package to your app's `package.blood`, with `http`, which sends the requests:
+Use Blood 0.0.23 and Clang 16 or newer. Add the package to your app's `package.blood`, with `http`, which sends the requests:
 
 ```blood
 Package {
     name: "app"
     entry: "app.main"
-    toolchain: "0.0.22"
+    toolchain: "0.0.23"
     deps: [
         Dep { name: "datadog", source: .Git { url: "https://github.com/jimmystridh/datadog-api-blood.git", branch: "main" }, caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
