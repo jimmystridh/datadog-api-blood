@@ -109,10 +109,10 @@ A few corrections have another form here:
 
 ## Limits found in Blood 0.0.19
 
-The port was written with 0.0.19 and now uses 0.0.23. Unless it says so, a point was not checked again.
+The port was written with 0.0.19 and now uses 0.0.24. Unless it says so, a point was not checked again.
 
 - `http` had no layer that decompresses answers, so `transport.blood` decodes gzip itself, in steps, under
-  `max_response_bytes`. Blood 0.0.23 has `http.Client.Decompress`; the port doesn't use it yet.
+  `max_response_bytes`. Blood 0.0.24 has `http.Client.Decompress`; the port doesn't use it yet.
 - Only the program's own package may provide `std.sys.Host`, so a library with a `main` can't be used as a dependency.
   That is why `examples` is a package of its own.
 - The HTTP transport has no TCP keepalive setting.
