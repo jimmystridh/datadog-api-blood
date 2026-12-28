@@ -1,0 +1,66 @@
+name: Mac tests on Linux (experiment)
+
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: Shell command to run in macOS, in the root of the repo
+        default: blood --version && blood pkg fetch && blood check && blood test
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    name: macOS in iDroid
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    env:
+      WORK: /tmp/idroid-work
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Get iDroid at a fixed version, which the action would otherwise take from main
+        env:
+          IDROID: df9f5722b460d08635acc0d4458911d15738fd2f
+        run: |
+          mkdir -p "$WORK/iDroid"
+          cd "$WORK/iDroid"
+          git init --quiet
+          git fetch --quiet --depth 1 https://github.com/tiann/iDroid.git "$IDROID"
+          git checkout --quiet FETCH_HEAD
+          git log -1 --format='%H %cd'
+      - id: mac
+        uses: owngoal-dev/xcodebuild-linux-action-arm64@06cedbf79494d5093870bc0a1c5e0f9b0b9dceef # v1.3.0
+        with:
+          work-dir: /tmp/idroid-work
+          toolchain-sha256: c04a30720cd197c880d288b67346fccc023b634e8106d0053c4f115c22db745d
+          toolchain-extras-asset: ""
+      - name: Install Blood for macOS
+        env:
+          VERSION: "0.0.26"
+          SHA256: d057a989731a975d68da322a5cee546b72dff5a0553ae9a7df0bf3cdbe2bf028
+          ROOT: ${{ steps.mac.outputs.root }}
+        run: |
+          archive="blood-$VERSION-macos-arm64.tar.gz"
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/anomalyco/blood/releases/download/v$VERSION/$archive" -o "$archive"
+          echo "$SHA256  $archive" | sha256sum -c -
+          mkdir -p "$ROOT/work/blood-sdk"
+          tar -xzf "$archive" -C "$ROOT/work/blood-sdk"
+          df -h "$ROOT"
+      - name: Run the command in macOS
+        env:
+          COMMAND: ${{ inputs.command }}
+          RUNNER_SCRIPT: ${{ steps.mac.outputs.runner }}
+          ROOT: ${{ steps.mac.outputs.root }}
+          IKERNEL: ${{ steps.mac.outputs.ikernel }}
+        run: |
+          "$RUNNER_SCRIPT" --root "$ROOT" --ikernel "$IKERNEL" --timeout 1800 -- /bin/bash -c \
+            "export PATH=/work/blood-sdk:\$PATH BLOOD_TOOLCHAIN_AUTO=0; cd /work/workspace && $COMMAND"
+      - name: Show the log of iDroid
+        if: failure()
+        run: tail -n 100 /tmp/ikernel-launchd.log || true
