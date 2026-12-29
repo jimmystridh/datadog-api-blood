@@ -3,9 +3,9 @@ name: Mac tests on Linux (experiment)
 on:
   workflow_dispatch:
     inputs:
-      command:
-        description: Shell command to run in macOS, in the root of the repo
-        default: blood --version && blood pkg fetch && blood check && blood test
+      script:
+        description: Bash script for the Linux machine, where `guest COMMAND` runs a command in macOS
+        default: guest 'blood --version && blood pkg fetch && blood check && blood test'
         required: true
 
 permissions:
@@ -52,15 +52,18 @@ jobs:
           mkdir -p "$ROOT/work/blood-sdk"
           tar -xzf "$archive" -C "$ROOT/work/blood-sdk"
           df -h "$ROOT"
-      - name: Run the command in macOS
+      - name: Run the script
         env:
-          COMMAND: ${{ inputs.command }}
+          SCRIPT: ${{ inputs.script }}
           RUNNER_SCRIPT: ${{ steps.mac.outputs.runner }}
           ROOT: ${{ steps.mac.outputs.root }}
           IKERNEL: ${{ steps.mac.outputs.ikernel }}
         run: |
-          "$RUNNER_SCRIPT" --root "$ROOT" --ikernel "$IKERNEL" --timeout 1800 -- /bin/bash -c \
-            "export PATH=/work/blood-sdk:\$PATH BLOOD_TOOLCHAIN_AUTO=0; cd /work/workspace && $COMMAND"
+          guest() {
+            "$RUNNER_SCRIPT" --root "$ROOT" --ikernel "$IKERNEL" --timeout 1800 -- /bin/bash -c \
+              "export PATH=/work/blood-sdk:\$PATH BLOOD_TOOLCHAIN_AUTO=0; cd /work/workspace && $1"
+          }
+          eval "$SCRIPT"
       - name: Show the log of iDroid
         if: failure()
         run: tail -n 100 /tmp/ikernel-launchd.log || true
