@@ -3,7 +3,7 @@
 [![CI](https://github.com/jimmystridh/datadog-api-blood/actions/workflows/ci.yml/badge.svg)](https://github.com/jimmystridh/datadog-api-blood/actions/workflows/ci.yml)
 
 A port of the Rust crate [datadog-api](https://github.com/jimmystridh/datadog-mcp/tree/main/datadog-api) to
-[Blood](https://github.com/anomalyco/blood) 0.0.26: a typed client for the Datadog API, with retries, rate limiting,
+[Blood](https://github.com/anomalyco/blood) 0.0.27: a typed client for the Datadog API, with retries, rate limiting,
 conditional requests, and all nine Datadog sites.
 
 ```sh
@@ -23,7 +23,7 @@ The tests run against a stubbed transport and a controlled clock. They need no k
 namespace app
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, std.tasks.PoolTasks, http.DnsLookup, std.Log.Null } {
+    provide { std.sys.Host, std.tasks.PoolTasks, http.DnsLookup, tls.Unaudited, std.Log.Null } {
         try {
             let config = datadog.Config.from_env()?
             provide { http.Client.Reactor(config.reactor_config()), datadog.Client.Live(config) } {
@@ -47,21 +47,21 @@ pub fn main() -> u8 {
 
 ## Install
 
-Use Blood 0.0.26 and Clang 16 or newer. Add the package to your app's `package.blood`, with `http`, which sends the requests:
+Use Blood 0.0.27 and Clang 16 or newer. Add the package to your app's `package.blood`, with `http`, which sends the requests:
 
 ```blood
 Package {
     name: "app"
     entry: "app.main"
-    toolchain: "0.0.26"
+    toolchain: "0.0.27"
     deps: [
         Dep { name: "datadog", source: .Git { url: "https://github.com/jimmystridh/datadog-api-blood.git", branch: "main" }, caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "tls", source: .Blood, caps: [.Fs] }
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
     ]
     grants: [
-        Grant { via: ["http", "schedule"], caps: [.Clock] }
-        Grant { via: ["http", "tls"], caps: [.Fs] }
-        Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }
+        Grant { source: .Blood, via: ["http", "schedule"], caps: [.Clock] }
+        Grant { source: .Blood, via: ["http", "tls.io"], caps: [.Fs, .Net] }
     ]
 }
 ```

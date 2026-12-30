@@ -4,7 +4,7 @@
 namespace examples.standalone_api
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, std.tasks.PoolTasks, http.DnsLookup, std.Log.Null } {
+    provide { std.sys.Host, std.tasks.PoolTasks, http.DnsLookup, tls.Unaudited, std.Log.Null } {
         try {
             let config = datadog.Config.from_env()?
             provide { http.Client.Reactor(config.reactor_config()), datadog.Client.Live(config) } { report()? }
